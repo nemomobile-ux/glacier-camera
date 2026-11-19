@@ -18,7 +18,11 @@
  */
 
 #include "fileutils.h"
+#include "exifwriter.h"
+
+#include <QDateTime>
 #include <QFile>
+#include <QImage>
 
 FileUtils::FileUtils(QObject* parent)
     : QObject { parent }
@@ -32,4 +36,17 @@ bool FileUtils::fileExists(QString fileName)
     }
 
     return QFile::exists(fileName);
+}
+
+void FileUtils::writeBasicExif(const QString& fileName)
+{
+    QString path = fileName;
+    if (path.startsWith("file://")) {
+        path = path.remove("file://");
+    }
+
+    PhotoExifData data;
+    data.make = QStringLiteral("NemoMobile");
+    data.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
+    ExifWriter::write(path, QImage(path), data);
 }

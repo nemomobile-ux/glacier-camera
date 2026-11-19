@@ -18,7 +18,14 @@ set(QT_MIN_VERSION "6.0.0")
 find_package(Qt6 COMPONENTS Gui Qml Quick Multimedia LinguistTools REQUIRED)
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(GLACIER glacierapp IMPORTED_TARGET)
+pkg_check_modules(GLACIER glacierapp6 IMPORTED_TARGET)
+if(NOT GLACIER_FOUND)
+    pkg_check_modules(GLACIER glacierapp REQUIRED IMPORTED_TARGET)
+endif()
+pkg_check_modules(LIBCAMERA libcamera REQUIRED IMPORTED_TARGET)
+pkg_check_modules(EXIV2 exiv2 REQUIRED IMPORTED_TARGET)
+
+add_definitions(-DHAVE_LIBCAMERA)
 
 add_subdirectory(src)
 

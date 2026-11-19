@@ -32,15 +32,11 @@ Page {
         showBackButton: true;
     }
 
-    Item{
-        width: parent.width
-        height: parent.height
-
-        Image{
-            width: parent.width
-            height: parent.height
-            source: "file://" + lastImage
-            fillMode: Image.PreserveAspectCrop
-        }
+    Image {
+        anchors.fill: parent
+        source: lastImage !== "" ? "file://" + lastImage : ""
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        smooth: true
     }
 }

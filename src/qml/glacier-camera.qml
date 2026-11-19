@@ -35,6 +35,7 @@ ApplicationWindow {
     property string lastImage: ""
 
     property string iso: "auto";
+    property int hdrMode: 0;
 
     Settings{
         id: settings;
@@ -71,5 +72,6 @@ ApplicationWindow {
         }
 
         iso = settings.value("iso","auto");
+        hdrMode = settings.value("hdrMode", 0);
     }
 }

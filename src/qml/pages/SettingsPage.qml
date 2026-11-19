@@ -34,6 +34,7 @@ Page {
 
     Column {
         width: parent.width
+        spacing: Theme.itemSpacingSmall
         anchors{
             top: parent.top
             topMargin: 40
@@ -45,6 +46,15 @@ Page {
             ListElement { name: "100" }
             ListElement { name: "200" }
             ListElement { name: "400" }
+        }
+
+        ListModel{
+            id: hdrModel
+            ListElement { name: "Off"; value: 0 }
+            ListElement { name: "Single exposure"; value: 3 }
+            ListElement { name: "Multi exposure"; value: 2 }
+            ListElement { name: "Night"; value: 4 }
+            ListElement { name: "Software HDR"; value: 100 }
         }
 
         GlacierRoller {
@@ -68,16 +78,49 @@ Page {
                 iso = isoModel.get(isoRoller.currentIndex).name
             }
         }
+
+        GlacierRoller {
+            id: hdrRoller
+            width: parent.width
+
+            clip: true
+            model: hdrModel
+            label: qsTr("HDR")
+            delegate: GlacierRollerItem{
+                Text {
+                    height: hdrRoller.itemHeight
+                    text: name
+                    color: Theme.textColor
+                    font.pixelSize: Theme.fontSizeMedium
+                    font.bold: (hdrRoller.activated && hdrRoller.currentIndex === index)
+                }
+            }
+            onCurrentIndexChanged:{
+                var mode = hdrModel.get(hdrRoller.currentIndex).value;
+                settings.setValue("hdrMode", mode);
+                hdrMode = mode;
+            }
+        }
     }
 
     Component.onCompleted: {
         isoRoller.currentIndex = getIndexByName(isoModel,settings.value("iso","auto"))
+        hdrRoller.currentIndex = getIndexByHdrValue(hdrModel, settings.value("hdrMode", 0))
     }
 
 
     function getIndexByName(model,name){
         for(var i = 0; i < model.count; i++) {
             if(model.get(i).name === name) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    function getIndexByHdrValue(model, value){
+        for(var i = 0; i < model.count; i++) {
+            if(model.get(i).value == value) {
                 return i;
             }
         }

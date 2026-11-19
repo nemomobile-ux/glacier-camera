@@ -26,10 +26,16 @@ import Nemo.Controls
 import QtMultimedia
 import QtSensors
 
+import org.glacier.camera 1.0
+
 import "../components"
 
 Page {
     id: cameraPage
+
+    property bool useLibcamera: typeof hasLibcamera !== "undefined" && hasLibcamera
+    property QtObject libcameraCapture: null
+    property int availableCameras: (useLibcamera && libcameraCapture) ? libcameraCapture.cameraCount : mediaDevices.videoInputs.length
 
     headerTools: HeaderToolsLayout {
         id: tools
@@ -38,23 +44,50 @@ Page {
             ToolButton {
                 iconSource: "image://theme/gear";
                 onClicked: {
-                    pageStack.push(Qt.resolvedUrl("qrc:///pages/SettingsPage.qml"));
+                    var stack = pageStack ? pageStack : ((Window.window && Window.window.pageStack) ? Window.window.pageStack : null);
+                    if (stack) {
+                        stack.push(Qt.resolvedUrl("qrc:///pages/SettingsPage.qml"));
+                    } else if (Window.window && Window.window.push) {
+                        Window.window.push(Qt.resolvedUrl("qrc:///pages/SettingsPage.qml"));
+                    } else {
+                        console.warn("No page stack available for SettingsPage");
+                    }
                 }
             }
         ]
+    }
+
+    MediaDevices {
+        id: mediaDevices
     }
 
     CaptureSession{
         id: captureSession
         camera: Camera {
             id: camera
+            cameraDevice: mediaDevices.videoInputs.length > cameraId ? mediaDevices.videoInputs[cameraId] : mediaDevices.defaultVideoInput
+            active: !useLibcamera
         }
         imageCapture:  ImageCapture {
             id: imageCapture
-            onImageSaved: lastImage = fileName
+            onImageSaved: function(id, fileName) {
+                if (typeof fileUtils !== "undefined" && fileUtils) {
+                    fileUtils.writeBasicExif(fileName)
+                }
+                lastImage = fileName
+            }
         }
         recorder: MediaRecorder {
             id: recorder
+            onRecorderStateChanged: {
+                if (recorderState === MediaRecorder.StoppedState) {
+                    getShot.recording = false;
+                }
+            }
+            onErrorOccurred: function(error, errorString) {
+                console.warn("Recorder error:", error, errorString);
+                getShot.recording = false;
+            }
         }
         videoOutput: viewfinder
     }
@@ -87,8 +120,8 @@ Page {
         }
         onPinchFinished: {
             zoomValue = oldZoom + pinch.scale
-            if(zoomValue < 4.0) {
-                camera.setDigitalZoom(zoomValue)
+            if(zoomValue < 4.0 && !useLibcamera) {
+                camera.zoomFactor = zoomValue
             }
             zoomLabel.visible = false
         }
@@ -96,10 +129,12 @@ Page {
         MouseArea {
             id: focusArea
             anchors.fill: parent
-            onClicked: {
-                var point_x = mouse.x / root.width
-                var point_y = mouse.y / root.height
-                camera.focus.customFocusPoint = Qt.point(point_x, point_y)
+            onClicked: function(mouse) {
+                var point_x = mouse.x / focusArea.width
+                var point_y = mouse.y / focusArea.height
+                if (!useLibcamera) {
+                    camera.customFocusPoint = Qt.point(point_x, point_y)
+                }
                 focusPoint.x = mouse.x-focusPoint.radius
                 focusPoint.y = mouse.y-focusPoint.radius
                 focusPoint.visible = true;
@@ -119,7 +154,7 @@ Page {
 
     Image{
         id: lastPhoto
-        source: "file://" + lastImage
+        source: lastImage !== "" ? "file://" + lastImage : ""
         width: getShot.width/3*2
         height: width
 
@@ -136,7 +171,14 @@ Page {
         MouseArea{
             anchors.fill: parent
             onClicked: {
-                pageStack.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"));
+                var stack = pageStack ? pageStack : ((Window.window && Window.window.pageStack) ? Window.window.pageStack : null);
+                if (stack) {
+                    stack.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"));
+                } else if (Window.window && Window.window.push) {
+                    Window.window.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"));
+                } else {
+                    console.warn("No page stack available for PreviewPage");
+                }
             }
         }
     }
@@ -153,35 +195,105 @@ Page {
             verticalCenter: getShot.verticalCenter
         }
 
-        visible: MediaDevices.videoInputs.length > 1;
+        visible: availableCameras > 1;
 
         onClicked: {
-            camera.stop();
-            if(cameraId+1 >= MediaDevices.videoInputs.length) {
-                cameraId = 0;
+            if(useLibcamera && libcameraCapture) {
+                libcameraCapture.stop();
+                if(cameraId+1 >= availableCameras) {
+                    cameraId = 0;
+                } else {
+                    cameraId++;
+                }
+                libcameraCapture.cameraIndex = cameraId;
+                libcameraCapture.start();
             } else {
-                cameraId++;
+                camera.stop();
+                if(cameraId+1 >= availableCameras) {
+                    cameraId = 0;
+                } else {
+                    cameraId++;
+                }
+                camera.start();
             }
-            camera.start();
         }
     }
 
-    ClickIcon{
+    NemoIcon {
         id: getShot
 
         property string imageName: ""
+        property string videoName: ""
+        property bool recording: false
+        property bool holdRecording: false
 
         width: cameraPage.height/10
         height: width
-        source: "image://theme/camera"
+        source: recording ? "image://theme/media-record" : "image://theme/camera"
+        color: shutterMouseArea.pressed ? Theme.accentColor : (recording ? "red" : Theme.fillColor)
+        opacity: 0.8
+
         anchors {
             bottom: parent.bottom
             bottomMargin: width/2
             horizontalCenter: parent.horizontalCenter
         }
-        onClicked: {
-            imageName = imageDir+"/camera_"+Qt.formatDateTime(new Date(),"yyMMdd_hhmmss")+".jpg";
-            captureSession.imageCapture.captureToFile(imageName)
+
+        function startVideoRecording() {
+            videoName = imageDir + "/video_" + Qt.formatDateTime(new Date(), "yyMMdd_hhmmss") + ".mp4";
+            if (useLibcamera && libcameraCapture) {
+                // Software video recording is not implemented in libcamera backend yet
+                console.warn("Video recording is not supported in libcamera mode");
+                return;
+            } else {
+                recorder.outputLocation = "file://" + videoName;
+                recorder.record();
+                recording = true;
+            }
+        }
+
+        function stopVideoRecording() {
+            if (!recording)
+                return;
+            if (useLibcamera && libcameraCapture) {
+                // no-op for now
+            } else {
+                recorder.stop();
+            }
+            recording = false;
+            holdRecording = false;
+        }
+
+        MouseArea {
+            id: shutterMouseArea
+            anchors.fill: parent
+
+            onPressAndHold: {
+                getShot.holdRecording = true;
+                getShot.startVideoRecording();
+            }
+
+            onReleased: {
+                if (getShot.holdRecording && getShot.recording) {
+                    getShot.stopVideoRecording();
+                }
+            }
+
+            onClicked: {
+                if (getShot.holdRecording) {
+                    getShot.holdRecording = false;
+                    return;
+                }
+                if (getShot.recording)
+                    return;
+
+                getShot.imageName = imageDir + "/camera_" + Qt.formatDateTime(new Date(), "yyMMdd_hhmmss") + ".jpg";
+                if(useLibcamera && libcameraCapture) {
+                    libcameraCapture.captureToFile(getShot.imageName)
+                } else {
+                    captureSession.imageCapture.captureToFile(getShot.imageName)
+                }
+            }
         }
     }
 
@@ -236,7 +348,37 @@ Page {
         }
     }
 
+    onVisibleChanged: {
+        if (visible && useLibcamera && libcameraCapture && (typeof hdrMode !== "undefined")) {
+            libcameraCapture.hdrMode = hdrMode
+        }
+    }
+
     Component.onCompleted: {
-        camera.start()
+        if(useLibcamera) {
+            libcameraCapture = Qt.createQmlObject('import org.glacier.camera 1.0; LibcameraCapture { }', cameraPage)
+            if (libcameraCapture) {
+                libcameraCapture.cameraIndex = cameraId
+                libcameraCapture.hdrMode = (typeof hdrMode !== "undefined") ? hdrMode : 0
+                libcameraCapture.videoSink = viewfinder.videoSink
+                libcameraCapture.imageSaved.connect(function(fileName) { lastImage = fileName })
+                libcameraCapture.errorOccurred.connect(function(message) { console.warn("libcamera error:", message) })
+                libcameraCapture.start()
+            } else {
+                console.warn("Failed to create LibcameraCapture, falling back to QtMultimedia")
+                useLibcamera = false
+                camera.start()
+            }
+        } else {
+            camera.start()
+        }
+    }
+
+    Component.onDestruction: {
+        if(useLibcamera && libcameraCapture) {
+            libcameraCapture.stop()
+        } else {
+            camera.stop()
+        }
     }
 }

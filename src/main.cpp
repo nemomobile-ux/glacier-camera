@@ -23,10 +23,16 @@
 #include <QtGui/QGuiApplication>
 
 #include <QCoreApplication>
-#include <QQuickView>
+#include <QIcon>
+#include <QObject>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QStandardPaths>
 #include <QtQml>
 
 #include "fileutils.h"
+#include "libcameracapture.h"
 #include <glacierapp.h>
 
 Q_DECL_EXPORT int main(int argc, char* argv[])
@@ -39,8 +45,14 @@ Q_DECL_EXPORT int main(int argc, char* argv[])
     engine->rootContext()->setContextProperty("imageDir", imageDir);
 
     qmlRegisterType<FileUtils>("org.glacier.camera", 1, 0, "FileUtils");
+    qmlRegisterType<LibcameraCapture>("org.glacier.camera", 1, 0, "LibcameraCapture");
+    engine->rootContext()->setContextProperty("hasLibcamera", true);
 
     QQuickWindow* window = GlacierApp::showWindow();
+    if (!window) {
+        qWarning("Failed to create application window");
+        return 1;
+    }
 
     window->setTitle(QObject::tr("Camera"));
     window->setIcon(QIcon("/usr/share/glacier-camera/images/glacier-camera.png"));

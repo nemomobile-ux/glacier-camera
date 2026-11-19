@@ -1,58 +1,42 @@
-%{!?qtc_qmake:%define qtc_qmake %qmake}
-%{!?qtc_qmake5:%define qtc_qmake5 %qmake5}
-%{!?qtc_make:%define qtc_make make}
-%{?qtc_builddir:%define _builddir %qtc_builddir}
-
 Name:       glacier-camera
 Summary:    Glacier Camera
-Version:    0.1.1
-Release:    2
+Version:    0.2.0
+Release:    1
 Group:      Qt/Qt
-License:    LGPL
+License:    LGPLv2+
 URL:        https://github.com/nemomobile-ux/glacier-camera
 Source0:    %{name}-%{version}.tar.bz2
-Requires:   qt5-qtquickcontrols-nemo
+
 Requires:   nemo-qml-plugin-settings
-Requires:   libglacierapp
-Requires:   mapplauncherd-booster-nemomobile
+Requires:   qt6-qtmultimedia
 
 BuildRequires:  cmake
-BuildRequires:  pkgconfig(Qt5Core)
-BuildRequires:  pkgconfig(Qt5Qml)
-BuildRequires:  pkgconfig(Qt5Quick)
+BuildRequires:  pkgconfig(Qt6Core)
+BuildRequires:  pkgconfig(Qt6Gui)
+BuildRequires:  pkgconfig(Qt6Qml)
+BuildRequires:  pkgconfig(Qt6Quick)
+BuildRequires:  pkgconfig(Qt6Multimedia)
 BuildRequires:  pkgconfig(glacierapp)
+BuildRequires:  pkgconfig(libcamera)
 BuildRequires:  desktop-file-utils
-%if 0%{?fedora}
-%define lrelease lrelease-qt5
-BuildRequires:  qt5-linguist
-%else
-%define lrelease lrelease
-BuildRequires:  qt5-qttools-linguist
-%endif
+BuildRequires:  qt6-linguist
 
 %description
-Settings application for nemo mobile
+Camera application for Nemo Mobile, using QtMultimedia with libcamera integration.
 
 %prep
 %setup -q -n %{name}-%{version}
 
 %build
-mkdir build
-cd build
-cmake \
-	-DCMAKE_BUILD_TYPE=None \
-	-DCMAKE_INSTALL_PREFIX=%{_prefix} \
-	-DCMAKE_VERBOSE_MAKEFILE=ON \
-	..
-cmake --build .
+%cmake \
+    -DCMAKE_BUILD_TYPE=Release
+%cmake_build
 
 %install
-cd build
-rm -rf %{buildroot}
-DESTDIR=%{buildroot} cmake --build . --target install
+%cmake_install
 
 %files
 %defattr(-,root,root,-)
-%{_bindir}
+%{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop

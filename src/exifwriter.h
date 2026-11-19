@@ -33,8 +33,7 @@ struct PhotoExifData {
     int isoSpeed = 0;
 };
 
-class ExifWriter
-{
+class ExifWriter {
 public:
     static bool write(const QString& filePath, const QImage& image, const PhotoExifData& data);
 };

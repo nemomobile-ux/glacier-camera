@@ -112,7 +112,7 @@ private:
 
     QVideoSink* m_videoSink = nullptr;
     int m_cameraIndex = 0;
-    std::atomic<bool> m_active{false};
+    std::atomic<bool> m_active { false };
     bool m_managerStarted = false;
     QString m_errorString;
 
@@ -120,13 +120,13 @@ private:
     QImage m_lastImage;
     QSize m_streamSize;
     libcamera::PixelFormat m_pixelFormat;
-    std::atomic<bool> m_frameProcessing{false};
+    std::atomic<bool> m_frameProcessing { false };
 
     bool m_hdrSupported = false;
     int m_hdrMode = libcamera::controls::HdrModeOff;
 
     // Software HDR capture state
-    std::atomic<bool> m_hdrCapturePending{false};
+    std::atomic<bool> m_hdrCapturePending { false };
     QString m_hdrCapturePath;
     int m_hdrBracketIndex = -1; // -1 = not capturing, 0..N-1 = capturing bracket
     int m_hdrBracketCount = 3;

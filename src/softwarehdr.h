@@ -23,8 +23,7 @@
 #include <QImage>
 #include <QVector>
 
-class SoftwareHdr
-{
+class SoftwareHdr {
 public:
     // Merge bracketed exposures into a single LDR image using simple exposure fusion.
     // Input images should have the same size; they will be converted as needed.

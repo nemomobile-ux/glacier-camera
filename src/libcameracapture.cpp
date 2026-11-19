@@ -497,7 +497,7 @@ void LibcameraCapture::requestComplete(Request* request)
     } else if (format == formats::BGR888 && size.height() > 0 && bytesPerLine > 0) {
         image = QImage(reinterpret_cast<const uchar*>(data.constData()), size.width(), size.height(), bytesPerLine, QImage::Format_BGR888).copy();
     } else if ((format == formats::XRGB8888 || format == formats::XBGR8888 || format == formats::ARGB8888 || format == formats::ABGR8888)
-               && size.height() > 0 && bytesPerLine > 0) {
+        && size.height() > 0 && bytesPerLine > 0) {
         QImage::Format qfmt = QImage::Format_ARGB32;
         if (format == formats::XRGB8888 || format == formats::XBGR8888)
             qfmt = QImage::Format_RGB32;
@@ -515,13 +515,13 @@ void LibcameraCapture::requestComplete(Request* request)
                 int y0, u, y1, v;
                 if (yuyv) {
                     y0 = row[i * 2 + 0];
-                    u  = row[i * 2 + 1] - 128;
+                    u = row[i * 2 + 1] - 128;
                     y1 = row[i * 2 + 2];
-                    v  = row[i * 2 + 3] - 128;
+                    v = row[i * 2 + 3] - 128;
                 } else {
-                    u  = row[i * 2 + 0] - 128;
+                    u = row[i * 2 + 0] - 128;
                     y0 = row[i * 2 + 1];
-                    v  = row[i * 2 + 2] - 128;
+                    v = row[i * 2 + 2] - 128;
                     y1 = row[i * 2 + 3];
                 }
 
@@ -585,8 +585,7 @@ void LibcameraCapture::requestComplete(Request* request)
 
     QMetaObject::invokeMethod(this, [self, image]() {
         if (!self.isNull())
-            self->presentFrame(image);
-    }, Qt::QueuedConnection);
+            self->presentFrame(image); }, Qt::QueuedConnection);
 }
 
 void LibcameraCapture::presentFrame(const QImage& image)
@@ -615,8 +614,8 @@ void LibcameraCapture::presentFrame(const QImage& image)
             const int height = converted.height();
             for (int y = 0; y < height; ++y) {
                 memcpy(frame.bits(0) + y * frame.bytesPerLine(0),
-                       converted.constScanLine(y),
-                       static_cast<size_t>(bytesToCopy));
+                    converted.constScanLine(y),
+                    static_cast<size_t>(bytesToCopy));
             }
             frame.unmap();
             m_videoSink->setVideoFrame(frame);
@@ -705,9 +704,7 @@ void LibcameraCapture::finishSoftwareHdrCapture()
     }
 
     if (merged.isNull()) {
-        QMetaObject::invokeMethod(this, [this, path]() {
-            setError(QStringLiteral("Software HDR capture failed: %1").arg(path));
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, path]() { setError(QStringLiteral("Software HDR capture failed: %1").arg(path)); }, Qt::QueuedConnection);
         return;
     }
 
@@ -723,12 +720,8 @@ void LibcameraCapture::finishSoftwareHdrCapture()
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
         ExifWriter::write(path, merged, exif);
 
-        QMetaObject::invokeMethod(this, [this, path]() {
-            Q_EMIT imageSaved(path);
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, path]() { Q_EMIT imageSaved(path); }, Qt::QueuedConnection);
     } else {
-        QMetaObject::invokeMethod(this, [this, path]() {
-            setError(QStringLiteral("Failed to save HDR image: %1").arg(path));
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this, path]() { setError(QStringLiteral("Failed to save HDR image: %1").arg(path)); }, Qt::QueuedConnection);
     }
 }

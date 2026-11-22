@@ -230,7 +230,6 @@ Page {
                 libcameraCapture.stop();
                 cameraId = next;
                 libcameraCapture.cameraIndex = next;
-                libcameraCapture.hdrMode = (typeof hdrMode !== "undefined") ? hdrMode : 0;
                 libcameraCapture.start();
             } else {
                 camera.stop();
@@ -375,12 +374,6 @@ Page {
         }
     }
 
-    onVisibleChanged: {
-        if (visible && useLibcamera && libcameraCapture && (typeof hdrMode !== "undefined")) {
-            libcameraCapture.hdrMode = hdrMode
-        }
-    }
-
     function savedCameraIndex(max) {
         var id = Number(settings.value("cameraId", 0))
         if (!isFinite(id) || id < 0 || id >= max) {
@@ -407,7 +400,10 @@ Page {
                     settings.setValue("hdrMode", savedHdrMode)
                 }
                 hdrMode = savedHdrMode
-                libcameraCapture.hdrMode = hdrMode
+                // Keep the capture backend in sync when the HDR mode changes
+                // in settings. The settings page does not hide this page, so
+                // an onVisibleChanged hook was not enough.
+                libcameraCapture.hdrMode = Qt.binding(function() { return hdrMode })
                 libcameraCapture.videoSink = viewfinder.videoSink
                 libcameraCapture.imageSaved.connect(function(fileName) { lastImage = fileName })
                 libcameraCapture.errorOccurred.connect(function(message) { console.warn("libcamera error:", message) })

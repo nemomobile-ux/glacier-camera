@@ -219,13 +219,17 @@ Page {
 
         onClicked: {
             if(useLibcamera && libcameraCapture) {
-                libcameraCapture.stop();
-                if(cameraId+1 >= availableCameras) {
-                    cameraId = 0;
-                } else {
-                    cameraId++;
+                // Use the camera that is actually running, not the root
+                // cameraId: page completion can happen before the window
+                // restores the saved id, so those two may disagree.
+                var current = libcameraCapture.cameraIndex;
+                if(current < 0 || current >= availableCameras) {
+                    current = 0;
                 }
-                libcameraCapture.cameraIndex = cameraId;
+                var next = (current + 1 >= availableCameras) ? 0 : current + 1;
+                libcameraCapture.stop();
+                cameraId = next;
+                libcameraCapture.cameraIndex = next;
                 libcameraCapture.hdrMode = (typeof hdrMode !== "undefined") ? hdrMode : 0;
                 libcameraCapture.start();
             } else {
@@ -377,10 +381,22 @@ Page {
         }
     }
 
+    function savedCameraIndex(max) {
+        var id = Number(settings.value("cameraId", 0))
+        if (!isFinite(id) || id < 0 || id >= max) {
+            return 0
+        }
+        return id
+    }
+
     Component.onCompleted: {
         if(useLibcamera) {
             libcameraCapture = Qt.createQmlObject('import org.glacier.camera 1.0; LibcameraCapture { }', cameraPage)
             if (libcameraCapture) {
+                // The window restores cameraId in its own onCompleted, which
+                // may run after this page is completed. Restore it here too so
+                // the saved camera is actually the one we start.
+                cameraId = savedCameraIndex(libcameraCapture.cameraCount)
                 libcameraCapture.cameraIndex = cameraId
                 var savedHdrMode = settings.value("hdrMode", -1)
                 if (savedHdrMode == -1 || savedHdrMode === null || savedHdrMode === undefined) {
@@ -399,9 +415,11 @@ Page {
             } else {
                 console.warn("Failed to create LibcameraCapture, falling back to QtMultimedia")
                 useLibcamera = false
+                cameraId = savedCameraIndex(mediaDevices.videoInputs.length)
                 camera.start()
             }
         } else {
+            cameraId = savedCameraIndex(mediaDevices.videoInputs.length)
             camera.start()
         }
     }

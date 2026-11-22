@@ -26,6 +26,9 @@ import Nemo.Controls
 Page {
     id: settingsPage
 
+    property var libcameraCapture: null
+    property bool initialized: false
+
     headerTools: HeaderToolsLayout {
         id: tools
         title: qsTr("Settings")
@@ -50,11 +53,12 @@ Page {
 
         ListModel{
             id: hdrModel
-            ListElement { name: "Off"; value: 0 }
-            ListElement { name: "Single exposure"; value: 3 }
-            ListElement { name: "Multi exposure"; value: 2 }
-            ListElement { name: "Night"; value: 4 }
-            ListElement { name: "Software HDR"; value: 100 }
+            ListElement { name: "Off"; value: 0; experimental: false }
+            ListElement { name: "Single exposure"; value: 3; experimental: false }
+            ListElement { name: "Multi exposure"; value: 2; experimental: false }
+            ListElement { name: "Night"; value: 4; experimental: false }
+            ListElement { name: "Software HDR"; value: 100; experimental: true }
+            ListElement { name: "HDR+ Burst (plugin)"; value: 200; experimental: true }
         }
 
         GlacierRoller {
@@ -89,13 +93,16 @@ Page {
             delegate: GlacierRollerItem{
                 Text {
                     height: hdrRoller.itemHeight
-                    text: name
+                    text: experimental ? qsTr("%1 (experimental)").arg(name) : name
                     color: Theme.textColor
                     font.pixelSize: Theme.fontSizeMedium
                     font.bold: (hdrRoller.activated && hdrRoller.currentIndex === index)
                 }
             }
             onCurrentIndexChanged:{
+                if (!settingsPage.initialized) {
+                    return;
+                }
                 var mode = hdrModel.get(hdrRoller.currentIndex).value;
                 settings.setValue("hdrMode", mode);
                 hdrMode = mode;
@@ -104,8 +111,35 @@ Page {
     }
 
     Component.onCompleted: {
+        var capture = libcameraCapture;
+        if (!capture && pageStack) {
+            try {
+                capture = pageStack.find(function(p) { return p && p.libcameraCapture !== undefined; }).libcameraCapture;
+            } catch (e) {
+            }
+        }
+
+        var hasHdrPlus = capture && capture.hdrPlusAvailable;
+        var savedHdrMode = settings.value("hdrMode", -1);
+        if (savedHdrMode == -1) {
+            savedHdrMode = hasHdrPlus ? 200 : 0;
+        }
+        if (!hasHdrPlus) {
+            for (var i = hdrModel.count - 1; i >= 0; i--) {
+                if (hdrModel.get(i).value === 200) {
+                    hdrModel.remove(i);
+                }
+            }
+            if (savedHdrMode == 200) {
+                savedHdrMode = 0;
+            }
+        }
+
         isoRoller.currentIndex = getIndexByName(isoModel,settings.value("iso","auto"))
-        hdrRoller.currentIndex = getIndexByHdrValue(hdrModel, settings.value("hdrMode", 0))
+        hdrRoller.currentIndex = getIndexByHdrValue(hdrModel, savedHdrMode)
+        settings.setValue("hdrMode", savedHdrMode)
+        hdrMode = savedHdrMode
+        settingsPage.initialized = true
     }
 
 

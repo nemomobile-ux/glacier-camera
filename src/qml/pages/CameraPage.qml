@@ -46,9 +46,9 @@ Page {
                 onClicked: {
                     var stack = pageStack ? pageStack : ((Window.window && Window.window.pageStack) ? Window.window.pageStack : null);
                     if (stack) {
-                        stack.push(Qt.resolvedUrl("qrc:///pages/SettingsPage.qml"));
+                        stack.push(Qt.resolvedUrl("qrc:///pages/SettingsPage.qml"), { libcameraCapture: libcameraCapture });
                     } else if (Window.window && Window.window.push) {
-                        Window.window.push(Qt.resolvedUrl("qrc:///pages/SettingsPage.qml"));
+                        Window.window.push(Qt.resolvedUrl("qrc:///pages/SettingsPage.qml"), { libcameraCapture: libcameraCapture });
                     } else {
                         console.warn("No page stack available for SettingsPage");
                     }
@@ -152,6 +152,26 @@ Page {
         visible: false
     }
 
+    Rectangle {
+        id: processingOverlay
+        anchors.centerIn: parent
+        width: processingLabel.width + Theme.itemSpacingLarge * 2
+        height: processingLabel.height + Theme.itemSpacingLarge * 2
+        radius: Theme.itemSpacingSmall
+        color: Theme.backgroundColor
+        opacity: 0.85
+        visible: useLibcamera && libcameraCapture && libcameraCapture.processing
+        z: 10
+
+        Label {
+            id: processingLabel
+            anchors.centerIn: parent
+            text: qsTr("Processing HDR+...")
+            color: Theme.textColor
+            font.pixelSize: Theme.fontSizeMedium
+        }
+    }
+
     Image{
         id: lastPhoto
         source: lastImage !== "" ? "file://" + lastImage : ""
@@ -206,6 +226,7 @@ Page {
                     cameraId++;
                 }
                 libcameraCapture.cameraIndex = cameraId;
+                libcameraCapture.hdrMode = (typeof hdrMode !== "undefined") ? hdrMode : 0;
                 libcameraCapture.start();
             } else {
                 camera.stop();
@@ -286,6 +307,8 @@ Page {
                 }
                 if (getShot.recording)
                     return;
+                if (useLibcamera && libcameraCapture && libcameraCapture.processing)
+                    return;
 
                 getShot.imageName = imageDir + "/camera_" + Qt.formatDateTime(new Date(), "yyMMdd_hhmmss") + ".jpg";
                 if(useLibcamera && libcameraCapture) {
@@ -359,7 +382,16 @@ Page {
             libcameraCapture = Qt.createQmlObject('import org.glacier.camera 1.0; LibcameraCapture { }', cameraPage)
             if (libcameraCapture) {
                 libcameraCapture.cameraIndex = cameraId
-                libcameraCapture.hdrMode = (typeof hdrMode !== "undefined") ? hdrMode : 0
+                var savedHdrMode = settings.value("hdrMode", -1)
+                if (savedHdrMode == -1 || savedHdrMode === null || savedHdrMode === undefined) {
+                    savedHdrMode = libcameraCapture.hdrPlusAvailable ? 200 : 0
+                    settings.setValue("hdrMode", savedHdrMode)
+                } else if (savedHdrMode == 200 && !libcameraCapture.hdrPlusAvailable) {
+                    savedHdrMode = 0
+                    settings.setValue("hdrMode", savedHdrMode)
+                }
+                hdrMode = savedHdrMode
+                libcameraCapture.hdrMode = hdrMode
                 libcameraCapture.videoSink = viewfinder.videoSink
                 libcameraCapture.imageSaved.connect(function(fileName) { lastImage = fileName })
                 libcameraCapture.errorOccurred.connect(function(message) { console.warn("libcamera error:", message) })

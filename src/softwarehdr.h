@@ -29,7 +29,7 @@ public:
     // Input images should have the same size; they will be converted as needed.
     static QImage mergeExposureFusion(const QVector<QImage>& images);
 
-private:
+public:
     static float wellExposedness(float r, float g, float b);
 };
 

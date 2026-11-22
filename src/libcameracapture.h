@@ -30,6 +30,8 @@
 
 #include <atomic>
 
+#include "hdrprocessor.h"
+
 #include <libcamera/camera.h>
 #include <libcamera/camera_manager.h>
 #include <libcamera/control_ids.h>
@@ -42,6 +44,9 @@
 #include <memory>
 #include <vector>
 
+class HdrProcessor;
+class HdrRawProcessor;
+
 class LibcameraCapture : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVideoSink* videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
@@ -52,9 +57,12 @@ class LibcameraCapture : public QObject {
     Q_PROPERTY(QStringList cameraNames READ cameraNames NOTIFY cameraCountChanged)
     Q_PROPERTY(bool hdrSupported READ hdrSupported NOTIFY hdrSupportedChanged)
     Q_PROPERTY(int hdrMode READ hdrMode WRITE setHdrMode NOTIFY hdrModeChanged)
+    Q_PROPERTY(bool hdrPlusAvailable READ hdrPlusAvailable NOTIFY hdrPlusAvailableChanged)
+    Q_PROPERTY(bool processing READ processing NOTIFY processingChanged)
 
 public:
     static constexpr int SoftwareHdrMode = 100;
+    static constexpr int HdrPlusMode = 200;
 
     explicit LibcameraCapture(QObject* parent = nullptr);
     ~LibcameraCapture() override;
@@ -75,6 +83,8 @@ public:
     bool hdrSupported() const { return m_hdrSupported; }
     int hdrMode() const { return m_hdrMode; }
     void setHdrMode(int mode);
+    bool hdrPlusAvailable() const { return m_hdrPlusProcessor != nullptr; }
+    bool processing() const { return m_processing.load(); }
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -90,6 +100,8 @@ Q_SIGNALS:
     void errorOccurred(const QString& message);
     void hdrSupportedChanged();
     void hdrModeChanged();
+    void hdrPlusAvailableChanged();
+    void processingChanged();
 
 private:
     void initManager();
@@ -100,8 +112,12 @@ private:
     void presentFrame(const QImage& image);
     void setError(const QString& message);
     bool isSoftwareHdrMode() const;
+    bool isHdrPlusMode() const;
+    void loadHdrPlugins();
     void startSoftwareHdrCapture(const QString& filePath);
+    void startHdrPlusCapture(const QString& filePath);
     void finishSoftwareHdrCapture();
+    void finishHdrPlusCapture();
 
     std::unique_ptr<libcamera::CameraManager> m_manager;
     std::shared_ptr<libcamera::Camera> m_camera;
@@ -121,6 +137,7 @@ private:
     QSize m_streamSize;
     libcamera::PixelFormat m_pixelFormat;
     std::atomic<bool> m_frameProcessing { false };
+    std::atomic<bool> m_processing { false };
 
     bool m_hdrSupported = false;
     int m_hdrMode = libcamera::controls::HdrModeOff;
@@ -128,11 +145,46 @@ private:
     // Software HDR capture state
     std::atomic<bool> m_hdrCapturePending { false };
     QString m_hdrCapturePath;
-    int m_hdrBracketIndex = -1; // -1 = not capturing, 0..N-1 = capturing bracket
-    int m_hdrBracketCount = 3;
+    int m_hdrBracketIndex = -1; // -1 = not capturing, otherwise completion counter
     QVector<QImage> m_hdrBracketFrames;
+    QVector<QImage> m_hdrSkippedFrames;
+    // Exposure multipliers for the three collected frames (dark/normal/bright).
+    QVector<float> m_hdrExposureFactors;
+
+    // Adaptive bracket search. Each probe is a level relative to the base
+    // exposure; the controller halves/doubles it until the sampled frame
+    // meets the highlight/shadow criteria.
+    enum class BracketPhase { Dark, Normal, Bright, Finished };
+    BracketPhase m_bracketPhase = BracketPhase::Finished;
+    double m_probeLevel = 1.0;
+    double m_lastAppliedLevel = 0.0;
+    int m_probeStep = 0;
+    int m_sampleCountdown = 0;
+    QVector<double> m_frameLevels;
+    int32_t m_ctrlMinExposure = 200;
+    int32_t m_ctrlMaxExposure = 125000;
     int32_t m_baseExposureTime = 0;
+    int32_t m_lastExposureTime = 0;
+    bool m_hdrExposureEstimated = false;
     float m_baseAnalogueGain = 1.0f;
+    float m_lastAnalogueGain = 1.0f;
+    float m_hdrUnderexposeFactor = 0.8f;
+    float m_hdrSceneHighlightRatio = 0.0f;
+    float m_hdrPreCaptureLuma = 0.0f;
+
+    std::vector<std::shared_ptr<class QPluginLoader>> m_pluginLoaders;
+    std::shared_ptr<class QPluginLoader> m_hdrPlusLoader;
+    HdrProcessor* m_hdrPlusProcessor = nullptr;
+    HdrRawProcessor* m_hdrRawProcessor = nullptr;
+
+    libcamera::Stream* m_rawStream = nullptr;
+    QSize m_rawStreamSize;
+    libcamera::PixelFormat m_rawPixelFormat;
+    bool m_rawAvailable = false;
+    std::atomic<bool> m_hdrRawCapture { false };
+    QVector<HdrRawFrame> m_hdrRawFrames;
+    int m_cfaPattern = -1;
+    float m_colourCorrectionMatrix[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
 
     QString m_cameraModel;
 };

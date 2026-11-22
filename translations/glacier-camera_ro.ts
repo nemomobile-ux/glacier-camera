@@ -1,16 +1,23 @@
-<?xml version="1.0" ?><!DOCTYPE TS><TS version="2.1" language="ro">
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="ro">
 <context>
     <name>CameraPage</name>
     <message>
-        <location filename="../src/qml/pages/CameraPage.qml" line="17"/>
+        <location filename="../src/qml/pages/CameraPage.qml" line="42"/>
         <source>Camera</source>
         <translation>Aparat foto</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/pages/CameraPage.qml" line="169"/>
+        <source>Processing HDR+...</source>
+        <translation>Se procesează HDR+...</translation>
     </message>
 </context>
 <context>
     <name>PreviewPage</name>
     <message>
-        <location filename="../src/qml/pages/PreviewPage.qml" line="15"/>
+        <location filename="../src/qml/pages/PreviewPage.qml" line="31"/>
         <source>Preview</source>
         <translation>Previzualizare</translation>
     </message>
@@ -18,7 +25,7 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/main.cpp" line="43"/>
+        <location filename="../src/main.cpp" line="57"/>
         <source>Camera</source>
         <translation>Aparat foto</translation>
     </message>
@@ -26,14 +33,24 @@
 <context>
     <name>SettingsPage</name>
     <message>
-        <location filename="../src/qml/pages/SettingsPage.qml" line="15"/>
+        <location filename="../src/qml/pages/SettingsPage.qml" line="34"/>
         <source>Settings</source>
         <translation>Setări</translation>
     </message>
     <message>
-        <location filename="../src/qml/pages/SettingsPage.qml" line="42"/>
+        <location filename="../src/qml/pages/SettingsPage.qml" line="70"/>
         <source>ISO</source>
         <translation>ISO</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/pages/SettingsPage.qml" line="92"/>
+        <source>HDR</source>
+        <translation>HDR</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/pages/SettingsPage.qml" line="96"/>
+        <source>%1 (experimental)</source>
+        <translation>%1 (experimental)</translation>
     </message>
 </context>
 </TS>

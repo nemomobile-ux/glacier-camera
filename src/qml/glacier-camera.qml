@@ -72,6 +72,6 @@ ApplicationWindow {
         }
 
         iso = settings.value("iso","auto");
-        hdrMode = settings.value("hdrMode", 0);
+        hdrMode = settings.value("hdrMode", -1);
     }
 }

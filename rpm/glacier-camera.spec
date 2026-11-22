@@ -24,6 +24,14 @@ BuildRequires:  qt6-linguist
 %description
 Camera application for Nemo Mobile, using QtMultimedia with libcamera integration.
 
+%package plugin-hdrplus
+Summary:    HDR+ burst processing plugin for Glacier Camera
+Group:      Qt/Qt
+Requires:   %{name} = %{version}-%{release}
+
+%description plugin-hdrplus
+Optional HDR+ burst processing plugin for Glacier Camera.
+
 %prep
 %setup -q -n %{name}-%{version}
 
@@ -40,3 +48,9 @@ Camera application for Nemo Mobile, using QtMultimedia with libcamera integratio
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
+
+%files plugin-hdrplus
+%defattr(-,root,root,-)
+%dir %{_libdir}/glacier-camera
+%dir %{_libdir}/glacier-camera/plugins
+%{_libdir}/glacier-camera/plugins/libhdrplusplugin.so

@@ -231,21 +231,25 @@ static RawOffset bestShiftFFT_L2(const std::vector<uint8_t>& ref, const std::vec
 {
     // FFT-based cross-correlation for coarse L2 alignment. Maximizes sum(ref*img_shifted).
     int n = 1;
-    while (n < std::max(w, h)) n <<= 1;
+    while (n < std::max(w, h))
+        n <<= 1;
     // Limit FFT size for memory.
     if (n > 1024) {
         // Fall back to direct L2 on large levels.
         RawOffset best { 0, 0 };
-        uint64_t bestSsd = ssdAtOffset(ref, img, w, h, 0, 0, std::max(2, std::min(w,h)/16));
+        uint64_t bestSsd = ssdAtOffset(ref, img, w, h, 0, 0, std::max(2, std::min(w, h) / 16));
         const int border = std::max(2, std::min(w, h) / 16);
         for (int dy = -maxShift; dy <= maxShift; ++dy)
             for (int dx = -maxShift; dx <= maxShift; ++dx) {
                 uint64_t s = ssdAtOffset(ref, img, w, h, dx, dy, border);
-                if (s < bestSsd) { bestSsd = s; best = { float(dx), float(dy) }; }
+                if (s < bestSsd) {
+                    bestSsd = s;
+                    best = { float(dx), float(dy) };
+                }
             }
         return best;
     }
-    std::vector<Cpx> A(n * n, Cpx(0,0)), B(n * n, Cpx(0,0));
+    std::vector<Cpx> A(n * n, Cpx(0, 0)), B(n * n, Cpx(0, 0));
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             A[y * n + x] = Cpx(float(ref[y * w + x]), 0.0f);
@@ -264,24 +268,27 @@ static RawOffset bestShiftFFT_L2(const std::vector<uint8_t>& ref, const std::vec
             int sy = (dy + n) % n;
             int sx = (dx + n) % n;
             float v = A[sy * n + sx].real();
-            if (v > bestVal) { bestVal = v; best = { float(dx), float(dy) }; }
+            if (v > bestVal) {
+                bestVal = v;
+                best = { float(dx), float(dy) };
+            }
         }
     }
     return best;
 }
 
 static RawOffset refineSubpixelL2(const std::vector<uint8_t>& ref, const std::vector<uint8_t>& img,
-                                 int w, int h, RawOffset best, int maxShift, int border)
+    int w, int h, RawOffset best, int maxShift, int border)
 {
     const int ux = qBound(-maxShift, static_cast<int>(std::lround(best.dx)), maxShift);
     const int uy = qBound(-maxShift, static_cast<int>(std::lround(best.dy)), maxShift);
 
     // Collect 3x3 D2 (SSD) neighbourhood.
-    double A[6] = {0,0,0,0,0,0}; // a,b,c,d,e,f for a u^2 + b u v + c v^2 + d u + e v + f
+    double A[6] = { 0, 0, 0, 0, 0, 0 }; // a,b,c,d,e,f for a u^2 + b u v + c v^2 + d u + e v + f
     // Build least-squares via normal equations for 6 params using 9 samples.
     // We accumulate sums.
-    double S[6][6] = {{0}};
-    double rhs[6] = {0};
+    double S[6][6] = { { 0 } };
+    double rhs[6] = { 0 };
     for (int dv = -1; dv <= 1; ++dv) {
         for (int du = -1; du <= 1; ++du) {
             int x = ux + du;
@@ -291,7 +298,7 @@ static RawOffset refineSubpixelL2(const std::vector<uint8_t>& ref, const std::ve
             uint64_t ssd = ssdAtOffset(ref, img, w, h, x, y, border);
             double val = static_cast<double>(ssd);
             double u = du, v = dv;
-            double basis[6] = { u*u, u*v, v*v, u, v, 1.0 };
+            double basis[6] = { u * u, u * v, v * v, u, v, 1.0 };
             for (int i = 0; i < 6; ++i) {
                 rhs[i] += basis[i] * val;
                 for (int j = 0; j < 6; ++j)
@@ -303,7 +310,8 @@ static RawOffset refineSubpixelL2(const std::vector<uint8_t>& ref, const std::ve
     // Solve 6x6 linear system by Gaussian elimination.
     double M[6][7];
     for (int i = 0; i < 6; ++i) {
-        for (int j = 0; j < 6; ++j) M[i][j] = S[i][j];
+        for (int j = 0; j < 6; ++j)
+            M[i][j] = S[i][j];
         M[i][6] = rhs[i];
     }
     for (int col = 0; col < 6; ++col) {
@@ -322,14 +330,18 @@ static RawOffset refineSubpixelL2(const std::vector<uint8_t>& ref, const std::ve
             for (int c = 0; c <= 6; ++c)
                 std::swap(M[col][c], M[piv][c]);
         double div = M[col][col];
-        for (int c = 0; c <= 6; ++c) M[col][c] /= div;
+        for (int c = 0; c <= 6; ++c)
+            M[col][c] /= div;
         for (int r = 0; r < 6; ++r) {
-            if (r == col) continue;
+            if (r == col)
+                continue;
             double factor = M[r][col];
-            for (int c = 0; c <= 6; ++c) M[r][c] -= factor * M[col][c];
+            for (int c = 0; c <= 6; ++c)
+                M[r][c] -= factor * M[col][c];
         }
     }
-    for (int i = 0; i < 6; ++i) A[i] = M[i][6];
+    for (int i = 0; i < 6; ++i)
+        A[i] = M[i][6];
 
     // Gradient: 2a u + b v + d = 0; b u + 2c v + e = 0.
     double a = A[0], b = A[1], c = A[2], d = A[3], e = A[4];
@@ -613,9 +625,13 @@ RawOffset RawPipeline::estimateGlobalTranslationRaw(const HdrRawFrame& reference
             const int searchRadius = 2;
             for (int dy = int(std::lround(localBest.dy)) - searchRadius; dy <= int(std::lround(localBest.dy)) + searchRadius; ++dy) {
                 for (int dx = int(std::lround(localBest.dx)) - searchRadius; dx <= int(std::lround(localBest.dx)) + searchRadius; ++dx) {
-                    if (std::abs(dx) > scaledMax || std::abs(dy) > scaledMax) continue;
+                    if (std::abs(dx) > scaledMax || std::abs(dy) > scaledMax)
+                        continue;
                     const uint64_t sad = sadAtOffset(refGray, frmGray, w, h, dx, dy, border);
-                    if (sad < bestSad) { bestSad = sad; localBest = { float(dx), float(dy) }; }
+                    if (sad < bestSad) {
+                        bestSad = sad;
+                        localBest = { float(dx), float(dy) };
+                    }
                 }
             }
             // Subpixel parabolic refinement.
@@ -626,8 +642,10 @@ RawOffset RawPipeline::estimateGlobalTranslationRaw(const HdrRawFrame& reference
             const float sU = sadF(bx, by - 1), sD = sadF(bx, by + 1);
             const float denomX = sL - 2.0f * sC + sR;
             const float denomY = sU - 2.0f * sC + sD;
-            if (std::abs(denomX) > 1e-3f) localBest.dx = bx + std::clamp(0.5f * (sL - sR) / denomX, -0.5f, 0.5f);
-            if (std::abs(denomY) > 1e-3f) localBest.dy = by + std::clamp(0.5f * (sU - sD) / denomY, -0.5f, 0.5f);
+            if (std::abs(denomX) > 1e-3f)
+                localBest.dx = bx + std::clamp(0.5f * (sL - sR) / denomX, -0.5f, 0.5f);
+            if (std::abs(denomY) > 1e-3f)
+                localBest.dy = by + std::clamp(0.5f * (sU - sD) / denomY, -0.5f, 0.5f);
         }
         best = { localBest.dx * (2.0f * scale), localBest.dy * (2.0f * scale) };
     }
@@ -744,10 +762,14 @@ RawTileGrid RawPipeline::estimateTileOffsetsRaw(const HdrRawFrame& reference, co
             RawOffset best { float(bdx), float(bdy) };
             for (int dy = bdy - searchRadius; dy <= bdy + searchRadius; ++dy) {
                 for (int dx = bdx - searchRadius; dx <= bdx + searchRadius; ++dx) {
-                    if (std::abs(dx) > scaledMax || std::abs(dy) > scaledMax) continue;
+                    if (std::abs(dx) > scaledMax || std::abs(dy) > scaledMax)
+                        continue;
                     // L1 at fine tile matching (paper: L1 at finest).
                     const uint64_t sad = sadTileAtOffset(refS, frmS, w, h, tileX, tileY, tileW, tileH, dx, dy);
-                    if (sad < bestSad) { bestSad = sad; best = { float(dx), float(dy) }; }
+                    if (sad < bestSad) {
+                        bestSad = sad;
+                        best = { float(dx), float(dy) };
+                    }
                 }
             }
             // Subpixel refinement (L1 parabolic).
@@ -759,8 +781,10 @@ RawTileGrid RawPipeline::estimateTileOffsetsRaw(const HdrRawFrame& reference, co
                 const float sU = sadF(ix, iy - 1), sD = sadF(ix, iy + 1);
                 const float denomX = sL - 2.0f * sC + sR;
                 const float denomY = sU - 2.0f * sC + sD;
-                if (std::abs(denomX) > 1e-3f) best.dx = ix + std::clamp(0.5f * (sL - sR) / denomX, -0.5f, 0.5f);
-                if (std::abs(denomY) > 1e-3f) best.dy = iy + std::clamp(0.5f * (sU - sD) / denomY, -0.5f, 0.5f);
+                if (std::abs(denomX) > 1e-3f)
+                    best.dx = ix + std::clamp(0.5f * (sL - sR) / denomX, -0.5f, 0.5f);
+                if (std::abs(denomY) > 1e-3f)
+                    best.dy = iy + std::clamp(0.5f * (sU - sD) / denomY, -0.5f, 0.5f);
             }
             const size_t idx = static_cast<size_t>(ty * grid.cols + tx);
             grid.offsets[idx] = { qBound(float(-maxShift), best.dx * (2.0f * scale), float(maxShift)),
@@ -831,7 +855,7 @@ struct RawCalibration {
     float colourGainsR = -1.0f;
     float colourGainsB = -1.0f;
     bool hasCCM = false;
-    float ccm[9] = { 1,0,0,0,1,0,0,0,1 };
+    float ccm[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
     float noiseA = -1.0f;
     float noiseB = -1.0f;
     float noiseACh[4] = { -1, -1, -1, -1 };
@@ -866,32 +890,45 @@ static RawCalibration loadRawCalibration()
             continue;
         const QJsonObject o = doc.object();
         cached.loaded = true;
-        if (o.contains("blackLevel")) cached.blackLevel = o.value("blackLevel").toInt(-1);
-        if (o.contains("whiteLevel")) cached.whiteLevel = o.value("whiteLevel").toInt(-1);
-        if (o.contains("colourGainsR")) cached.colourGainsR = float(o.value("colourGainsR").toDouble(-1));
-        if (o.contains("colourGainsB")) cached.colourGainsB = float(o.value("colourGainsB").toDouble(-1));
-        if (o.contains("noiseA")) cached.noiseA = float(o.value("noiseA").toDouble(-1));
-        if (o.contains("noiseB")) cached.noiseB = float(o.value("noiseB").toDouble(-1));
-        if (o.contains("caRed")) cached.caRed = float(o.value("caRed").toDouble(0));
-        if (o.contains("caBlue")) cached.caBlue = float(o.value("caBlue").toDouble(0));
+        if (o.contains("blackLevel"))
+            cached.blackLevel = o.value("blackLevel").toInt(-1);
+        if (o.contains("whiteLevel"))
+            cached.whiteLevel = o.value("whiteLevel").toInt(-1);
+        if (o.contains("colourGainsR"))
+            cached.colourGainsR = float(o.value("colourGainsR").toDouble(-1));
+        if (o.contains("colourGainsB"))
+            cached.colourGainsB = float(o.value("colourGainsB").toDouble(-1));
+        if (o.contains("noiseA"))
+            cached.noiseA = float(o.value("noiseA").toDouble(-1));
+        if (o.contains("noiseB"))
+            cached.noiseB = float(o.value("noiseB").toDouble(-1));
+        if (o.contains("caRed"))
+            cached.caRed = float(o.value("caRed").toDouble(0));
+        if (o.contains("caBlue"))
+            cached.caBlue = float(o.value("caBlue").toDouble(0));
         auto readArr4 = [&](const char* key, int* dst) {
             const QJsonArray a = o.value(QLatin1String(key)).toArray();
-            for (int i = 0; i < 4 && i < a.size(); ++i) dst[i] = a[i].toInt(dst[i]);
+            for (int i = 0; i < 4 && i < a.size(); ++i)
+                dst[i] = a[i].toInt(dst[i]);
         };
         auto readArr4f = [&](const char* key, float* dst) {
             const QJsonArray a = o.value(QLatin1String(key)).toArray();
-            for (int i = 0; i < 4 && i < a.size(); ++i) dst[i] = float(a[i].toDouble(dst[i]));
+            for (int i = 0; i < 4 && i < a.size(); ++i)
+                dst[i] = float(a[i].toDouble(dst[i]));
         };
         readArr4("blackLevels", cached.blackLevels);
         readArr4("whiteLevels", cached.whiteLevels);
         readArr4f("noiseACh", cached.noiseACh);
         readArr4f("noiseBCh", cached.noiseBCh);
         readArr4f("lscRadialK", cached.lscRadialK);
-        for (float v : cached.lscRadialK) if (v != 0.0f) cached.hasLsc = true;
+        for (float v : cached.lscRadialK)
+            if (v != 0.0f)
+                cached.hasLsc = true;
         const QJsonArray ccm = o.value("colourCorrectionMatrix").toArray();
         if (ccm.size() == 9) {
             cached.hasCCM = true;
-            for (int i = 0; i < 9; ++i) cached.ccm[i] = float(ccm[i].toDouble(cached.ccm[i]));
+            for (int i = 0; i < 9; ++i)
+                cached.ccm[i] = float(ccm[i].toDouble(cached.ccm[i]));
         }
         break;
     }
@@ -903,18 +940,32 @@ static void applyCalibration(HdrRawFrame& f)
     const RawCalibration c = loadRawCalibration();
     if (!c.loaded)
         return;
-    if (c.blackLevel >= 0) f.blackLevel = c.blackLevel;
-    for (int i = 0; i < 4; ++i) if (c.blackLevels[i] >= 0) f.blackLevels[i] = c.blackLevels[i];
-    if (c.whiteLevel >= 0) f.whiteLevel = c.whiteLevel;
-    for (int i = 0; i < 4; ++i) if (c.whiteLevels[i] >= 0) f.whiteLevels[i] = c.whiteLevels[i];
-    if (c.colourGainsR > 0) f.colourGainsR = c.colourGainsR;
-    if (c.colourGainsB > 0) f.colourGainsB = c.colourGainsB;
-    if (c.hasCCM) for (int i = 0; i < 9; ++i) f.colourCorrectionMatrix[i] = c.ccm[i];
-    if (c.noiseA >= 0) f.noiseModelA = c.noiseA;
-    if (c.noiseB >= 0) f.noiseModelB = c.noiseB;
+    if (c.blackLevel >= 0)
+        f.blackLevel = c.blackLevel;
+    for (int i = 0; i < 4; ++i)
+        if (c.blackLevels[i] >= 0)
+            f.blackLevels[i] = c.blackLevels[i];
+    if (c.whiteLevel >= 0)
+        f.whiteLevel = c.whiteLevel;
+    for (int i = 0; i < 4; ++i)
+        if (c.whiteLevels[i] >= 0)
+            f.whiteLevels[i] = c.whiteLevels[i];
+    if (c.colourGainsR > 0)
+        f.colourGainsR = c.colourGainsR;
+    if (c.colourGainsB > 0)
+        f.colourGainsB = c.colourGainsB;
+    if (c.hasCCM)
+        for (int i = 0; i < 9; ++i)
+            f.colourCorrectionMatrix[i] = c.ccm[i];
+    if (c.noiseA >= 0)
+        f.noiseModelA = c.noiseA;
+    if (c.noiseB >= 0)
+        f.noiseModelB = c.noiseB;
     for (int i = 0; i < 4; ++i) {
-        if (c.noiseACh[i] >= 0) f.noiseModelACh[i] = c.noiseACh[i];
-        if (c.noiseBCh[i] >= 0) f.noiseModelBCh[i] = c.noiseBCh[i];
+        if (c.noiseACh[i] >= 0)
+            f.noiseModelACh[i] = c.noiseACh[i];
+        if (c.noiseBCh[i] >= 0)
+            f.noiseModelBCh[i] = c.noiseBCh[i];
     }
 }
 
@@ -1126,7 +1177,9 @@ QImage RawPipeline::demosaic(const HdrRawFrame& frame) const
                 float cr = frame.colourCorrectionMatrix[0] * r + frame.colourCorrectionMatrix[1] * g + frame.colourCorrectionMatrix[2] * b;
                 float cg = frame.colourCorrectionMatrix[3] * r + frame.colourCorrectionMatrix[4] * g + frame.colourCorrectionMatrix[5] * b;
                 float cb = frame.colourCorrectionMatrix[6] * r + frame.colourCorrectionMatrix[7] * g + frame.colourCorrectionMatrix[8] * b;
-                cr = std::max(0.0f, cr); cg = std::max(0.0f, cg); cb = std::max(0.0f, cb);
+                cr = std::max(0.0f, cr);
+                cg = std::max(0.0f, cg);
+                cb = std::max(0.0f, cb);
 
                 // Soft highlight rolloff: compress only near-clipped highlights, preserve skin.
                 const float luma = 0.2126f * cr + 0.7152f * cg + 0.0722f * cb;
@@ -1136,7 +1189,9 @@ QImage RawPipeline::demosaic(const HdrRawFrame& frame) const
                     const float range = 1.0f - knee;
                     const float compressed = knee + range * over / (range + over);
                     const float scale = (luma > 1e-6f) ? (compressed / luma) : 1.0f;
-                    cr *= scale; cg *= scale; cb *= scale;
+                    cr *= scale;
+                    cg *= scale;
+                    cb *= scale;
                 }
 
                 // Desaturate only very bright highlights to reduce color clipping.
@@ -1253,7 +1308,7 @@ HdrRawFrame RawPipeline::mergeFrames(const QVector<HdrRawFrame>& frames, const Q
         const float v10 = static_cast<float>(readRawAt(f, x1, y0));
         const float v01 = static_cast<float>(readRawAt(f, x0, y1));
         const float v11 = static_cast<float>(readRawAt(f, x1, y1));
-        return (v00 * (1-lx) + v10 * lx) * (1-ly) + (v01 * (1-lx) + v11 * lx) * ly;
+        return (v00 * (1 - lx) + v10 * lx) * (1 - ly) + (v01 * (1 - lx) + v11 * lx) * ly;
     };
 
     auto writeRaw = [&](int x, int y, int value) {
@@ -1513,7 +1568,7 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
         const float v10 = readRawAt(f, x1, y0);
         const float v01 = readRawAt(f, x0, y1);
         const float v11 = readRawAt(f, x1, y1);
-        return (v00 * (1-lx) + v10 * lx) * (1-ly) + (v01 * (1-lx) + v11 * lx) * ly;
+        return (v00 * (1 - lx) + v10 * lx) * (1 - ly) + (v01 * (1 - lx) + v11 * lx) * ly;
     };
     auto writeRaw = [&](int x, int y, float value) {
         uchar* row = reinterpret_cast<uchar*>(out.data.data()) + y * outStride;
@@ -1530,12 +1585,16 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
 
     const float rGain = std::max(1.0f, ref.analogueGain * ref.digitalGain);
     const float avgLuma = [&]() -> float {
-        double s = 0; int n = 0;
+        double s = 0;
+        int n = 0;
         for (int y = 0; y < h; y += 16)
-            for (int x = 0; x < w; x += 16) { s += readRawAt(ref, x, y); ++n; }
+            for (int x = 0; x < w; x += 16) {
+                s += readRawAt(ref, x, y);
+                ++n;
+            }
         return n > 0 ? float(s / n) : 0.0f;
     }();
-    const bool darkScene = rGain >= 8.0f || avgLuma < (whiteFor(ref, w/2, h/2) * 0.15f);
+    const bool darkScene = rGain >= 8.0f || avgLuma < (whiteFor(ref, w / 2, h / 2) * 0.15f);
     const int tileN = darkScene ? 32 : 16;
     const int tileStep = tileN / 2; // 50% overlap
     const std::vector<float> window = raisedCosineWindow2d(tileN);
@@ -1565,13 +1624,17 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
                         for (int i = 0; i < tileN; ++i) {
                             const int sx = px0 + i * 2;
                             const int sy = py0 + j * 2;
-                            if (sx < 0 || sx >= w || sy < 0 || sy >= h) { ok = false; break; }
+                            if (sx < 0 || sx >= w || sy < 0 || sy >= h) {
+                                ok = false;
+                                break;
+                            }
                             const float v = readRawAt(ref, sx, sy);
                             refTile[j * tileN + i] = v;
                             tileSq += double(v) * double(v);
                         }
                     }
-                    if (!ok) continue;
+                    if (!ok)
+                        continue;
                     const float tileRms = std::sqrt(static_cast<float>(tileSq / double(tileN * tileN)));
 
                     // Check clipping in ref tile; substitute from other frames if clipped.
@@ -1583,13 +1646,18 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
                             const float wl = whiteFor(ref, sx, sy);
                             if (v >= wl - 2.0f) {
                                 for (int fi = 0; fi < frames.size(); ++fi) {
-                                    if (fi == referenceIndex) continue;
+                                    if (fi == referenceIndex)
+                                        continue;
                                     RawOffset off { 0, 0 };
-                                    if (fi < grids.size()) off = offsetForPixel(grids[fi], sx, sy);
+                                    if (fi < grids.size())
+                                        off = offsetForPixel(grids[fi], sx, sy);
                                     const float fv = readRaw(frames[fi], sx + off.dx, sy + off.dy);
                                     const int isx = qBound(0, static_cast<int>(std::lround(sx + off.dx)), w - 1);
                                     const int isy = qBound(0, static_cast<int>(std::lround(sy + off.dy)), h - 1);
-                                    if (fv < whiteFor(frames[fi], isx, isy) - 2.0f) { v = fv; break; }
+                                    if (fv < whiteFor(frames[fi], isx, isy) - 2.0f) {
+                                        v = fv;
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -1622,15 +1690,20 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
                             for (int i = 0; i < tileN; ++i) {
                                 const float sx = px0 + i * 2 + off.dx;
                                 const float sy = py0 + j * 2 + off.dy;
-                                if (sx < -2 || sx >= w + 2 || sy < -2 || sy >= h + 2) { frameOk = false; break; }
+                                if (sx < -2 || sx >= w + 2 || sy < -2 || sy >= h + 2) {
+                                    frameOk = false;
+                                    break;
+                                }
                                 Tz[j * tileN + i] = Cpx(readRaw(frames[fi], sx, sy) * window[j * tileN + i], 0.0f);
                             }
                         }
-                        if (!frameOk) continue;
+                        if (!frameOk)
+                            continue;
                         fft2d(Tz, tileN, false);
 
                         if (fi == referenceIndex) {
-                            for (int k = 0; k < int(n2); ++k) mergedT[k] += T0[k];
+                            for (int k = 0; k < int(n2); ++k)
+                                mergedT[k] += T0[k];
                             usedFrames += 1.0f;
                             continue;
                         }
@@ -1644,7 +1717,8 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
                         }
                         usedFrames += 1.0f;
                     }
-                    if (usedFrames <= 0.0f) continue;
+                    if (usedFrames <= 0.0f)
+                        continue;
                     const float invN = 1.0f / usedFrames;
                     for (int k = 0; k < int(n2); ++k)
                         mergedT[k] *= invN;
@@ -1654,7 +1728,8 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
                     for (int wy = 0; wy < tileN; ++wy) {
                         for (int wx = 0; wx < tileN; ++wx) {
                             const int k = wy * tileN + wx;
-                            if (wx == 0 && wy == 0) continue; // preserve DC
+                            if (wx == 0 && wy == 0)
+                                continue; // preserve DC
                             const float ns = noiseShapeFactor(wx, wy, tileN);
                             const float s2 = spatialSigma2 * ns * ns;
                             const float p2 = std::norm(mergedT[k]);
@@ -1670,7 +1745,8 @@ HdrRawFrame RawPipeline::mergeFramesDftWiener(const QVector<HdrRawFrame>& frames
                         for (int i = 0; i < tileN; ++i) {
                             const int sx = px0 + i * 2;
                             const int sy = py0 + j * 2;
-                            if (sx < 0 || sx >= w || sy < 0 || sy >= h) continue;
+                            if (sx < 0 || sx >= w || sy < 0 || sy >= h)
+                                continue;
                             const float ww = window[j * tileN + i];
                             const size_t idx = static_cast<size_t>(sy) * w + sx;
                             acc[idx] += mergedT[j * tileN + i].real() * ww;
@@ -1834,7 +1910,8 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
         std::vector<float> wgt(static_cast<size_t>(hrW) * hrH, 0.0f);
 
         auto readRawAt = [&](const HdrRawFrame& f, int x, int y) -> float {
-            x = qBound(0, x, sw - 1); y = qBound(0, y, sh - 1);
+            x = qBound(0, x, sw - 1);
+            y = qBound(0, y, sh - 1);
             const bool fPacked = isPackedFormat(f.pixelFormat);
             const int fBpp = f.bitsPerPixel > 0 ? f.bitsPerPixel : parseBitsPerPixel(f.pixelFormat);
             const int fBps = (fBpp > 8) ? 2 : 1;
@@ -1875,8 +1952,10 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
                     const float varNoise = noiseVarFor(refF, x, y, signal, rGain);
                     const float sigmaN = std::sqrt(varNoise);
                     float robustW = 1.0f;
-                    if (diff > 6.0f * sigmaN) robustW = 0.05f;
-                    else if (diff > 3.0f * sigmaN) robustW = 0.25f;
+                    if (diff > 6.0f * sigmaN)
+                        robustW = 0.05f;
+                    else if (diff > 3.0f * sigmaN)
+                        robustW = 0.25f;
                     if (fi != referenceIndex && fi < grids.size()) {
                         const float motion = motionForPixel(grids[fi], x, y);
                         robustW *= std::clamp(1.0f - motion / 50000.0f, 0.15f, 1.0f);
@@ -1895,7 +1974,8 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
                             const float wxk = (ox == 0) ? (1.0f - fx) : fx;
                             const float wyk = (oy == 0) ? (1.0f - fy) : fy;
                             const float wk = wxk * wyk * robustW;
-                            if (wk <= 1e-6f) continue;
+                            if (wk <= 1e-6f)
+                                continue;
                             const size_t idx = static_cast<size_t>(hy) * hrW + hx;
                             acc[idx] += wk * val;
                             wgt[idx] += wk;
@@ -1925,12 +2005,16 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
                 float s = 0.0f, swSum = 0.0f;
                 for (int dy = -2; dy <= 2; dy += 2) {
                     for (int dx = -2; dx <= 2; dx += 2) {
-                        if (dx == 0 && dy == 0) continue;
+                        if (dx == 0 && dy == 0)
+                            continue;
                         int nx = x + dx, ny = y + dy;
-                        if (nx < 0 || nx >= hrW || ny < 0 || ny >= hrH) continue;
-                        if (((nx & 1) != (x & 1)) || ((ny & 1) != (y & 1))) continue;
+                        if (nx < 0 || nx >= hrW || ny < 0 || ny >= hrH)
+                            continue;
+                        if (((nx & 1) != (x & 1)) || ((ny & 1) != (y & 1)))
+                            continue;
                         const size_t nidx = static_cast<size_t>(ny) * hrW + nx;
-                        if (!hrHas[nidx]) continue;
+                        if (!hrHas[nidx])
+                            continue;
                         const float ww = 1.0f / (1.0f + std::abs(dx) + std::abs(dy));
                         s += ww * hrVal[nidx];
                         swSum += ww;
@@ -1955,72 +2039,72 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
         mergedRaw = mergeFramesDftWiener(rawFrames, grids, referenceIndex);
         if (mergedRaw.data.isEmpty()) {
             mergedRaw = mergeFrames(rawFrames, grids, referenceIndex);
-        // Frequency-domain Wiener denoise fallback on merged RAW (8x8 DCT, same-Bayer-phase).
-        if (!mergedRaw.data.isEmpty()) {
-            const int rw = mergedRaw.size.width();
-            const int rh = mergedRaw.size.height();
-            const int rbpp = mergedRaw.bitsPerPixel > 0 ? mergedRaw.bitsPerPixel : parseBitsPerPixel(mergedRaw.pixelFormat);
-            const int rBytes = (rbpp > 8) ? 2 : 1;
-            const int rStride = mergedRaw.stride > 0 ? mergedRaw.stride : rw * rBytes;
-            const bool rPacked = isPackedFormat(mergedRaw.pixelFormat);
-            if (!rPacked && mergedRaw.data.size() >= rStride * rh && rw >= 16 && rh >= 16) {
-                QByteArray denoised = mergedRaw.data;
-                const float gain = std::max(1.0f, mergedRaw.analogueGain * mergedRaw.digitalGain);
-                auto readV = [&](const QByteArray& buf, int x, int y) -> float {
-                    x = qBound(0, x, rw - 1);
-                    y = qBound(0, y, rh - 1);
-                    const uchar* row = reinterpret_cast<const uchar*>(buf.constData()) + y * rStride;
-                    if (rBytes == 1)
-                        return static_cast<float>(row[x]);
-                    return static_cast<float>(row[x * 2] | (row[x * 2 + 1] << 8));
-                };
-                auto writeV = [&](QByteArray& buf, int x, int y, float v) {
-                    uchar* row = reinterpret_cast<uchar*>(buf.data()) + y * rStride;
-                    const int maxV = (rBytes == 1) ? 255 : 65535;
-                    int iv = qBound(0, static_cast<int>(v + 0.5f), maxV);
-                    if (rBytes == 1)
-                        row[x] = static_cast<uchar>(iv);
-                    else {
-                        row[x * 2] = static_cast<uchar>(iv & 0xFF);
-                        row[x * 2 + 1] = static_cast<uchar>((iv >> 8) & 0xFF);
-                    }
-                };
+            // Frequency-domain Wiener denoise fallback on merged RAW (8x8 DCT, same-Bayer-phase).
+            if (!mergedRaw.data.isEmpty()) {
+                const int rw = mergedRaw.size.width();
+                const int rh = mergedRaw.size.height();
+                const int rbpp = mergedRaw.bitsPerPixel > 0 ? mergedRaw.bitsPerPixel : parseBitsPerPixel(mergedRaw.pixelFormat);
+                const int rBytes = (rbpp > 8) ? 2 : 1;
+                const int rStride = mergedRaw.stride > 0 ? mergedRaw.stride : rw * rBytes;
+                const bool rPacked = isPackedFormat(mergedRaw.pixelFormat);
+                if (!rPacked && mergedRaw.data.size() >= rStride * rh && rw >= 16 && rh >= 16) {
+                    QByteArray denoised = mergedRaw.data;
+                    const float gain = std::max(1.0f, mergedRaw.analogueGain * mergedRaw.digitalGain);
+                    auto readV = [&](const QByteArray& buf, int x, int y) -> float {
+                        x = qBound(0, x, rw - 1);
+                        y = qBound(0, y, rh - 1);
+                        const uchar* row = reinterpret_cast<const uchar*>(buf.constData()) + y * rStride;
+                        if (rBytes == 1)
+                            return static_cast<float>(row[x]);
+                        return static_cast<float>(row[x * 2] | (row[x * 2 + 1] << 8));
+                    };
+                    auto writeV = [&](QByteArray& buf, int x, int y, float v) {
+                        uchar* row = reinterpret_cast<uchar*>(buf.data()) + y * rStride;
+                        const int maxV = (rBytes == 1) ? 255 : 65535;
+                        int iv = qBound(0, static_cast<int>(v + 0.5f), maxV);
+                        if (rBytes == 1)
+                            row[x] = static_cast<uchar>(iv);
+                        else {
+                            row[x * 2] = static_cast<uchar>(iv & 0xFF);
+                            row[x * 2 + 1] = static_cast<uchar>((iv >> 8) & 0xFF);
+                        }
+                    };
 
-                for (int phaseY = 0; phaseY < 2; ++phaseY) {
-                    for (int phaseX = 0; phaseX < 2; ++phaseX) {
-                        for (int by = phaseY; by + 14 < rh; by += 16) {
-                            for (int bx = phaseX; bx + 14 < rw; bx += 16) {
-                                float block[64], dct[64], inv[64];
-                                double mean = 0.0;
-                                for (int j = 0; j < 8; ++j)
-                                    for (int i = 0; i < 8; ++i) {
-                                        const float v = readV(mergedRaw.data, bx + i * 2, by + j * 2);
-                                        block[j * 8 + i] = v;
-                                        mean += v;
+                    for (int phaseY = 0; phaseY < 2; ++phaseY) {
+                        for (int phaseX = 0; phaseX < 2; ++phaseX) {
+                            for (int by = phaseY; by + 14 < rh; by += 16) {
+                                for (int bx = phaseX; bx + 14 < rw; bx += 16) {
+                                    float block[64], dct[64], inv[64];
+                                    double mean = 0.0;
+                                    for (int j = 0; j < 8; ++j)
+                                        for (int i = 0; i < 8; ++i) {
+                                            const float v = readV(mergedRaw.data, bx + i * 2, by + j * 2);
+                                            block[j * 8 + i] = v;
+                                            mean += v;
+                                        }
+                                    mean /= 64.0;
+                                    const float signal = std::max(0.0f, static_cast<float>(mean) - static_cast<float>(mergedRaw.blackLevel));
+                                    const float varNoise = noiseVarFor(mergedRaw, bx + phaseX, by + phaseY, signal, gain);
+                                    dct8x8(block, dct);
+                                    for (int k = 0; k < 64; ++k) {
+                                        if (k == 0)
+                                            continue;
+                                        const float p = dct[k] * dct[k];
+                                        const float wiener = std::max(0.0f, (p - varNoise) / (p + 1e-6f));
+                                        dct[k] *= wiener;
                                     }
-                                mean /= 64.0;
-                                const float signal = std::max(0.0f, static_cast<float>(mean) - static_cast<float>(mergedRaw.blackLevel));
-                                const float varNoise = noiseVarFor(mergedRaw, bx + phaseX, by + phaseY, signal, gain);
-                                dct8x8(block, dct);
-                                for (int k = 0; k < 64; ++k) {
-                                    if (k == 0)
-                                        continue;
-                                    const float p = dct[k] * dct[k];
-                                    const float wiener = std::max(0.0f, (p - varNoise) / (p + 1e-6f));
-                                    dct[k] *= wiener;
+                                    idct8x8(dct, inv);
+                                    for (int j = 0; j < 8; ++j)
+                                        for (int i = 0; i < 8; ++i)
+                                            writeV(denoised, bx + i * 2, by + j * 2, inv[j * 8 + i]);
                                 }
-                                idct8x8(dct, inv);
-                                for (int j = 0; j < 8; ++j)
-                                    for (int i = 0; i < 8; ++i)
-                                        writeV(denoised, bx + i * 2, by + j * 2, inv[j * 8 + i]);
                             }
                         }
                     }
+                    mergedRaw.data = denoised;
                 }
-                mergedRaw.data = denoised;
             }
         }
-    }
     }
 
     QImage out;
@@ -2114,7 +2198,8 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
         const float ccx = (cw - 1) * 0.5f;
         const float ccy = (ch - 1) * 0.5f;
         auto sampleCh = [&](int x, int y, int c) -> float {
-            x = qBound(0, x, cw - 1); y = qBound(0, y, ch - 1);
+            x = qBound(0, x, cw - 1);
+            y = qBound(0, y, ch - 1);
             return src.constScanLine(y)[x * 4 + c];
         };
         auto sampleBil = [&](float fx, float fy, int c) -> uchar {
@@ -2123,9 +2208,9 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
             int x1 = std::min(x0 + 1, cw - 1);
             int y1 = std::min(y0 + 1, ch - 1);
             const float tx = fx - x0, ty = fy - y0;
-            const float v00 = sampleCh(x0,y0,c), v10 = sampleCh(x1,y0,c);
-            const float v01 = sampleCh(x0,y1,c), v11 = sampleCh(x1,y1,c);
-            const float v = (v00*(1-tx)+v10*tx)*(1-ty) + (v01*(1-tx)+v11*tx)*ty;
+            const float v00 = sampleCh(x0, y0, c), v10 = sampleCh(x1, y0, c);
+            const float v01 = sampleCh(x0, y1, c), v11 = sampleCh(x1, y1, c);
+            const float v = (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
             return static_cast<uchar>(qBound(0.0f, v, 255.0f));
         };
         for (int y = 0; y < ch; ++y) {

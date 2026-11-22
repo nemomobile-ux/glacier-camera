@@ -658,7 +658,7 @@ static std::vector<float> upsample2(const std::vector<float>& src, int w, int h,
             const float v10 = src[static_cast<size_t>(y0) * w + x1];
             const float v01 = src[static_cast<size_t>(y1) * w + x0];
             const float v11 = src[static_cast<size_t>(y1) * w + x1];
-            dst[static_cast<size_t>(y) * tw + x] = (v00 * (1-tx) + v10 * tx) * (1-ty) + (v01 * (1-tx) + v11 * tx) * ty;
+            dst[static_cast<size_t>(y) * tw + x] = (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
         }
     }
     return dst;
@@ -685,19 +685,28 @@ static void applyExposureFusionToneMap(QImage& image)
     }
 
     // Determine exposure ratio from scene: more highlight compression when highlights exist.
-    double sum = 0; int count = 0; int highlights = 0;
+    double sum = 0;
+    int count = 0;
+    int highlights = 0;
     for (size_t i = 0; i < N; i += 16) {
-        sum += luma[i]; ++count;
-        if (luma[i] > 0.9f) ++highlights;
+        sum += luma[i];
+        ++count;
+        if (luma[i] > 0.9f)
+            ++highlights;
     }
     const float avg = count > 0 ? float(sum / count) : 0.3f;
     const float hlRatio = count > 0 ? float(highlights) / float(count) : 0.0f;
     float longGain = 2.5f;
-    if (hlRatio > 0.10f) longGain = 6.0f;
-    else if (hlRatio > 0.05f) longGain = 4.0f;
-    else if (hlRatio > 0.02f) longGain = 3.0f;
-    else if (hlRatio > 0.005f) longGain = 2.5f;
-    else if (avg < 0.15f) longGain = 3.0f;
+    if (hlRatio > 0.10f)
+        longGain = 6.0f;
+    else if (hlRatio > 0.05f)
+        longGain = 4.0f;
+    else if (hlRatio > 0.02f)
+        longGain = 3.0f;
+    else if (hlRatio > 0.005f)
+        longGain = 2.5f;
+    else if (avg < 0.15f)
+        longGain = 3.0f;
 
     // Synthetic exposures in grayscale (linear).
     std::vector<float> shortE(N), longE(N);
@@ -710,7 +719,8 @@ static void applyExposureFusionToneMap(QImage& image)
     auto weight = [](float v) -> float {
         const float d = (v - 0.5f) / 0.4f;
         float w = std::exp(-0.5f * d * d);
-        if (v > 0.98f) w *= std::clamp((1.0f - v) / 0.02f, 0.0f, 1.0f);
+        if (v > 0.98f)
+            w *= std::clamp((1.0f - v) / 0.02f, 0.0f, 1.0f);
         return std::max(w, 1e-4f);
     };
 
@@ -719,36 +729,46 @@ static void applyExposureFusionToneMap(QImage& image)
         wS[i] = weight(shortE[i]);
         wL[i] = weight(longE[i]);
         const float s = wS[i] + wL[i];
-        wS[i] /= s; wL[i] /= s;
+        wS[i] /= s;
+        wL[i] /= s;
     }
 
     // Build Gaussian pyramids for weights and Laplacian for exposures.
     const int levels = 4;
-    struct Level { std::vector<float> data; int w, h; };
+    struct Level {
+        std::vector<float> data;
+        int w, h;
+    };
     std::vector<Level> gS(levels), gL(levels), lS(levels), lL(levels);
-    gS[0] = { wS, w, h }; gL[0] = { wL, w, h };
-    lS[0] = { shortE, w, h }; lL[0] = { longE, w, h };
+    gS[0] = { wS, w, h };
+    gL[0] = { wL, w, h };
+    lS[0] = { shortE, w, h };
+    lL[0] = { longE, w, h };
 
     std::vector<std::vector<float>> gaussShort(levels), gaussLong(levels);
-    gaussShort[0] = shortE; gaussLong[0] = longE;
+    gaussShort[0] = shortE;
+    gaussLong[0] = longE;
     for (int lv = 1; lv < levels; ++lv) {
         int nw, nh;
-        gaussShort[lv] = downsample2(gaussShort[lv-1], gS[lv-1].w, gS[lv-1].h, nw, nh);
-        gaussLong[lv] = downsample2(gaussLong[lv-1], gL[lv-1].w, gL[lv-1].h, nw, nh);
-        gS[lv].data = downsample2(gS[lv-1].data, gS[lv-1].w, gS[lv-1].h, gS[lv].w, gS[lv].h);
-        gL[lv].data = downsample2(gL[lv-1].data, gL[lv-1].w, gL[lv-1].h, gL[lv].w, gL[lv].h);
+        gaussShort[lv] = downsample2(gaussShort[lv - 1], gS[lv - 1].w, gS[lv - 1].h, nw, nh);
+        gaussLong[lv] = downsample2(gaussLong[lv - 1], gL[lv - 1].w, gL[lv - 1].h, nw, nh);
+        gS[lv].data = downsample2(gS[lv - 1].data, gS[lv - 1].w, gS[lv - 1].h, gS[lv].w, gS[lv].h);
+        gL[lv].data = downsample2(gL[lv - 1].data, gL[lv - 1].w, gL[lv - 1].h, gL[lv].w, gL[lv].h);
     }
     for (int lv = 0; lv < levels; ++lv) {
         const int lw = gS[lv].w, lh = gS[lv].h;
-        lS[lv].w = lw; lS[lv].h = lh; lL[lv].w = lw; lL[lv].h = lh;
-        lS[lv].data.resize(static_cast<size_t>(lw)*lh);
-        lL[lv].data.resize(static_cast<size_t>(lw)*lh);
+        lS[lv].w = lw;
+        lS[lv].h = lh;
+        lL[lv].w = lw;
+        lL[lv].h = lh;
+        lS[lv].data.resize(static_cast<size_t>(lw) * lh);
+        lL[lv].data.resize(static_cast<size_t>(lw) * lh);
         if (lv == levels - 1) {
             lS[lv].data = gaussShort[lv];
             lL[lv].data = gaussLong[lv];
         } else {
-            auto upS = upsample2(gaussShort[lv+1], gS[lv+1].w, gS[lv+1].h, lw, lh);
-            auto upL = upsample2(gaussLong[lv+1], gL[lv+1].w, gL[lv+1].h, lw, lh);
+            auto upS = upsample2(gaussShort[lv + 1], gS[lv + 1].w, gS[lv + 1].h, lw, lh);
+            auto upL = upsample2(gaussLong[lv + 1], gL[lv + 1].w, gL[lv + 1].h, lw, lh);
             for (size_t i = 0; i < lS[lv].data.size(); ++i) {
                 lS[lv].data[i] = gaussShort[lv][i] - upS[i];
                 lL[lv].data[i] = gaussLong[lv][i] - upL[i];
@@ -759,20 +779,22 @@ static void applyExposureFusionToneMap(QImage& image)
     // Blend Laplacian pyramids.
     std::vector<Level> fused(levels);
     for (int lv = 0; lv < levels; ++lv) {
-        fused[lv].w = gS[lv].w; fused[lv].h = gS[lv].h;
-        fused[lv].data.resize(static_cast<size_t>(fused[lv].w)*fused[lv].h);
+        fused[lv].w = gS[lv].w;
+        fused[lv].h = gS[lv].h;
+        fused[lv].data.resize(static_cast<size_t>(fused[lv].w) * fused[lv].h);
         for (size_t i = 0; i < fused[lv].data.size(); ++i) {
             fused[lv].data[i] = gS[lv].data[i] * lS[lv].data[i] + gL[lv].data[i] * lL[lv].data[i];
         }
     }
 
     // Reconstruct.
-    std::vector<float> result = fused[levels-1].data;
-    int rw = fused[levels-1].w, rh = fused[levels-1].h;
+    std::vector<float> result = fused[levels - 1].data;
+    int rw = fused[levels - 1].w, rh = fused[levels - 1].h;
     for (int lv = levels - 2; lv >= 0; --lv) {
         auto up = upsample2(result, rw, rh, fused[lv].w, fused[lv].h);
-        rw = fused[lv].w; rh = fused[lv].h;
-        result.assign(static_cast<size_t>(rw)*rh, 0.0f);
+        rw = fused[lv].w;
+        rh = fused[lv].h;
+        result.assign(static_cast<size_t>(rw) * rh, 0.0f);
         for (size_t i = 0; i < result.size(); ++i)
             result[i] = up[i] + fused[lv].data[i];
     }
@@ -799,11 +821,13 @@ static void applyExposureFusionToneMap(QImage& image)
             float nr = r[i] * scale;
             float ng = g[i] * scale;
             float nb = b[i] * scale;
-            const float maxC = std::max({nr, ng, nb});
+            const float maxC = std::max({ nr, ng, nb });
             if (maxC > 1.0f) {
                 // Soft rolloff
                 const float roll = 1.0f / (1.0f + (maxC - 1.0f));
-                nr *= roll; ng *= roll; nb *= roll;
+                nr *= roll;
+                ng *= roll;
+                nb *= roll;
             }
             p[x * 4 + 0] = static_cast<uchar>(std::clamp(linearToSrgbF(nr), 0.0f, 1.0f) * 255.0f + 0.5f);
             p[x * 4 + 1] = static_cast<uchar>(std::clamp(linearToSrgbF(ng), 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -976,7 +1000,9 @@ static QImage fuseExposureBracket(const QVector<QImage>& frames, const QVector<f
             const float maxC = std::max({ r, g, b });
             if (maxC > 1.0f) {
                 const float roll = 1.0f / (1.0f + (maxC - 1.0f));
-                r *= roll; g *= roll; b *= roll;
+                r *= roll;
+                g *= roll;
+                b *= roll;
             }
             // Only desaturate the extreme ends. `mapped` is linear luminance:
             // 0.25 already covers most midtones, so neutralizing there made the
@@ -1121,7 +1147,9 @@ static void applyLocalToneMap(QImage& image)
                 const float over = maxC - 0.92f;
                 const float compressedMax = 0.92f + 0.08f * over / (0.08f + over);
                 const float s = compressedMax / maxC;
-                nr *= s; ng *= s; nb *= s;
+                nr *= s;
+                ng *= s;
+                nb *= s;
                 const float hl = std::clamp((compressedMax - 0.92f) / 0.08f, 0.0f, 1.0f);
                 const float lum2 = 0.2126f * nr + 0.7152f * ng + 0.0722f * nb;
                 nr += (lum2 - nr) * hl * 0.35f;
@@ -1147,21 +1175,29 @@ static void applyDehaze(QImage& image)
         return;
     const int w = image.width(), h = image.height();
     const int total = w * h;
-    if (total <= 0) return;
+    if (total <= 0)
+        return;
     // Build luma histogram.
     std::array<int, 256> hist {};
     for (int y = 0; y < h; ++y) {
         const uchar* p = image.constScanLine(y);
         for (int x = 0; x < w; ++x) {
-            int l = (77 * p[x*4] + 150 * p[x*4+1] + 29 * p[x*4+2]) >> 8;
+            int l = (77 * p[x * 4] + 150 * p[x * 4 + 1] + 29 * p[x * 4 + 2]) >> 8;
             hist[std::clamp(l, 0, 255)]++;
         }
     }
     const int limit = std::max(1, total / 1000); // 0.1%
     int cum = 0, black = 0;
-    for (int i = 0; i < 256; ++i) { cum += hist[i]; if (cum > limit) { black = i; break; } }
+    for (int i = 0; i < 256; ++i) {
+        cum += hist[i];
+        if (cum > limit) {
+            black = i;
+            break;
+        }
+    }
     const int cutoff = 18; // ~7% of 255
-    if (black <= 0 || black >= cutoff) return;
+    if (black <= 0 || black >= cutoff)
+        return;
     black = std::min(black, cutoff - 1);
     for (int y = 0; y < h; ++y) {
         uchar* p = image.scanLine(y);
@@ -1195,39 +1231,59 @@ static void applyDehaze(QImage& image)
     for (int y = 0; y < h; ++y) {
         uchar* p = image.scanLine(y);
         for (int x = 0; x < w; ++x) {
-            float r = p[x*4] / 255.0f, g = p[x*4+1] / 255.0f, b = p[x*4+2] / 255.0f;
-            const float maxC = std::max({r,g,b}), minC = std::min({r,g,b});
+            float r = p[x * 4] / 255.0f, g = p[x * 4 + 1] / 255.0f, b = p[x * 4 + 2] / 255.0f;
+            const float maxC = std::max({ r, g, b }), minC = std::min({ r, g, b });
             const float l = (maxC + minC) * 0.5f;
             const float d = maxC - minC;
-            if (d < 1e-4f) continue;
+            if (d < 1e-4f)
+                continue;
             float s = d / (1.0f - std::abs(2.0f * l - 1.0f) + 1e-6f);
             float hdeg = 0.0f;
-            if (maxC == r) hdeg = 60.0f * std::fmod(((g - b) / d), 6.0f);
-            else if (maxC == g) hdeg = 60.0f * (((b - r) / d) + 2.0f);
-            else hdeg = 60.0f * (((r - g) / d) + 4.0f);
-            if (hdeg < 0) hdeg += 360.0f;
+            if (maxC == r)
+                hdeg = 60.0f * std::fmod(((g - b) / d), 6.0f);
+            else if (maxC == g)
+                hdeg = 60.0f * (((b - r) / d) + 2.0f);
+            else
+                hdeg = 60.0f * (((r - g) / d) + 4.0f);
+            if (hdeg < 0)
+                hdeg += 360.0f;
 
             // Blues/greens saturation boost.
             if ((hdeg >= 90.0f && hdeg <= 170.0f) || (hdeg >= 200.0f && hdeg <= 260.0f))
                 s = std::clamp(s * 1.10f, 0.0f, 1.0f);
             // Bluish cyans/purples toward light blue.
-            if (hdeg >= 170.0f && hdeg <= 210.0f) hdeg = hdeg + (210.0f - hdeg) * 0.25f; // cyan->blue
-            if (hdeg >= 260.0f && hdeg <= 300.0f) hdeg = hdeg - (hdeg - 240.0f) * 0.20f; // purple->blue
+            if (hdeg >= 170.0f && hdeg <= 210.0f)
+                hdeg = hdeg + (210.0f - hdeg) * 0.25f; // cyan->blue
+            if (hdeg >= 260.0f && hdeg <= 300.0f)
+                hdeg = hdeg - (hdeg - 240.0f) * 0.20f; // purple->blue
 
             const float c2 = (1.0f - std::abs(2.0f * l - 1.0f)) * s;
             const float hh = hdeg / 60.0f;
             const float x2 = c2 * (1.0f - std::abs(std::fmod(hh, 2.0f) - 1.0f));
-            float r1=0,g1=0,b1=0;
-            if (hh < 1) { r1=c2; g1=x2; }
-            else if (hh < 2) { r1=x2; g1=c2; }
-            else if (hh < 3) { g1=c2; b1=x2; }
-            else if (hh < 4) { g1=x2; b1=c2; }
-            else if (hh < 5) { r1=x2; b1=c2; }
-            else { r1=c2; b1=x2; }
+            float r1 = 0, g1 = 0, b1 = 0;
+            if (hh < 1) {
+                r1 = c2;
+                g1 = x2;
+            } else if (hh < 2) {
+                r1 = x2;
+                g1 = c2;
+            } else if (hh < 3) {
+                g1 = c2;
+                b1 = x2;
+            } else if (hh < 4) {
+                g1 = x2;
+                b1 = c2;
+            } else if (hh < 5) {
+                r1 = x2;
+                b1 = c2;
+            } else {
+                r1 = c2;
+                b1 = x2;
+            }
             const float m = l - c2 * 0.5f;
-            p[x*4] = static_cast<uchar>(std::clamp(r1+m,0.0f,1.0f)*255.0f+0.5f);
-            p[x*4+1] = static_cast<uchar>(std::clamp(g1+m,0.0f,1.0f)*255.0f+0.5f);
-            p[x*4+2] = static_cast<uchar>(std::clamp(b1+m,0.0f,1.0f)*255.0f+0.5f);
+            p[x * 4] = static_cast<uchar>(std::clamp(r1 + m, 0.0f, 1.0f) * 255.0f + 0.5f);
+            p[x * 4 + 1] = static_cast<uchar>(std::clamp(g1 + m, 0.0f, 1.0f) * 255.0f + 0.5f);
+            p[x * 4 + 2] = static_cast<uchar>(std::clamp(b1 + m, 0.0f, 1.0f) * 255.0f + 0.5f);
         }
     }
 }
@@ -1239,7 +1295,7 @@ static void applyDithering(QImage& image)
         return;
     // Small ordered dither pattern (Bayer 4x4 normalized to [-0.5,0.5])
     static const float b4[16] = {
-        0,8,2,10, 12,4,14,6, 3,11,1,9, 15,7,13,5
+        0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5
     };
     const int w = image.width(), h = image.height();
     for (int y = 0; y < h; ++y) {
@@ -1247,8 +1303,8 @@ static void applyDithering(QImage& image)
         for (int x = 0; x < w; ++x) {
             const float d = (b4[(y % 4) * 4 + (x % 4)] / 15.0f - 0.5f) * (1.0f / 255.0f) * 255.0f; // ~[-0.5,0.5] LSB
             for (int c = 0; c < 3; ++c) {
-                float v = float(p[x*4+c]) + d;
-                p[x*4+c] = static_cast<uchar>(std::clamp(int(v + 0.5f), 0, 255));
+                float v = float(p[x * 4 + c]) + d;
+                p[x * 4 + c] = static_cast<uchar>(std::clamp(int(v + 0.5f), 0, 255));
             }
         }
     }
@@ -1358,7 +1414,8 @@ static void applyPyramidSharpen(QImage& image, float amount = 0.35f)
         for (int y = 0; y < h; ++y) {
             for (int x = 0; x < w; ++x) {
                 for (int c = 0; c < 3; ++c) {
-                    float sum = 0.0f; int n = 0;
+                    float sum = 0.0f;
+                    int n = 0;
                     for (int dx = -radius; dx <= radius; ++dx) {
                         int sx = qBound(0, x + dx, w - 1);
                         sum += src.constScanLine(y)[sx * 4 + c];
@@ -1372,7 +1429,8 @@ static void applyPyramidSharpen(QImage& image, float amount = 0.35f)
             uchar* d = dst.scanLine(y);
             for (int x = 0; x < w; ++x) {
                 for (int c = 0; c < 3; ++c) {
-                    float sum = 0.0f; int n = 0;
+                    float sum = 0.0f;
+                    int n = 0;
                     for (int dy = -radius; dy <= radius; ++dy) {
                         int sy = qBound(0, y + dy, h - 1);
                         sum += tmp[(static_cast<size_t>(sy) * w + x) * 3 + c];
@@ -1435,16 +1493,19 @@ static void applyCACorrection(QImage& image)
     // Simple lateral CA correction using calibration file if present.
     QStringList paths;
     const QString env = QString::fromLocal8Bit(qgetenv("GLACIER_CAMERA_CALIBRATION"));
-    if (!env.isEmpty()) paths << env;
+    if (!env.isEmpty())
+        paths << env;
     paths << QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/calibration.json");
     paths << QStringLiteral("/etc/glacier-camera/calibration.json");
     float caRed = 0.0f, caBlue = 0.0f;
     bool found = false;
     for (const QString& pth : paths) {
         QFile f(pth);
-        if (!f.open(QIODevice::ReadOnly)) continue;
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
-        if (!doc.isObject()) continue;
+        if (!doc.isObject())
+            continue;
         const QJsonObject o = doc.object();
         caRed = float(o.value("caRed").toDouble(0.0));
         caBlue = float(o.value("caBlue").toDouble(0.0));
@@ -1459,20 +1520,20 @@ static void applyCACorrection(QImage& image)
     const int w = image.width(), h = image.height();
     const float cx = (w - 1) * 0.5f, cy = (h - 1) * 0.5f;
     auto sample = [&](float fx, float fy, int c) -> uchar {
-        int x0 = std::clamp(int(std::floor(fx)), 0, w-1);
-        int y0 = std::clamp(int(std::floor(fy)), 0, h-1);
-        int x1 = std::min(x0+1, w-1), y1 = std::min(y0+1, h-1);
-        float tx = fx-x0, ty = fy-y0;
-        auto s = [&](int x,int y){ return float(src.constScanLine(y)[x*4+c]); };
-        float v = (s(x0,y0)*(1-tx)+s(x1,y0)*tx)*(1-ty) + (s(x0,y1)*(1-tx)+s(x1,y1)*tx)*ty;
-        return uchar(std::clamp(v,0.0f,255.0f));
+        int x0 = std::clamp(int(std::floor(fx)), 0, w - 1);
+        int y0 = std::clamp(int(std::floor(fy)), 0, h - 1);
+        int x1 = std::min(x0 + 1, w - 1), y1 = std::min(y0 + 1, h - 1);
+        float tx = fx - x0, ty = fy - y0;
+        auto s = [&](int x, int y) { return float(src.constScanLine(y)[x * 4 + c]); };
+        float v = (s(x0, y0) * (1 - tx) + s(x1, y0) * tx) * (1 - ty) + (s(x0, y1) * (1 - tx) + s(x1, y1) * tx) * ty;
+        return uchar(std::clamp(v, 0.0f, 255.0f));
     };
     for (int y = 0; y < h; ++y) {
         uchar* p = image.scanLine(y);
         for (int x = 0; x < w; ++x) {
-            const float dx = x-cx, dy = y-cy;
-            p[x*4+0] = sample(cx+dx*(1.0f+caRed), cy+dy*(1.0f+caRed), 0);
-            p[x*4+2] = sample(cx+dx*(1.0f+caBlue), cy+dy*(1.0f+caBlue), 2);
+            const float dx = x - cx, dy = y - cy;
+            p[x * 4 + 0] = sample(cx + dx * (1.0f + caRed), cy + dy * (1.0f + caRed), 0);
+            p[x * 4 + 2] = sample(cx + dx * (1.0f + caBlue), cy + dy * (1.0f + caBlue), 2);
         }
     }
 }
@@ -2050,7 +2111,7 @@ QImage HdrPlusProcessor::process(const QVector<QImage>& frames) const
 }
 
 QImage HdrPlusProcessor::processBracket(const QVector<QImage>& frames,
-                                        const QVector<float>& exposureFactors) const
+    const QVector<float>& exposureFactors) const
 {
     QImage merged = fuseExposureBracket(frames, exposureFactors);
     if (merged.isNull()) {

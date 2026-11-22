@@ -76,7 +76,7 @@ public:
     // multiplier used for frames[i] (e.g. 0.5, 1.0, 2.0). The default falls
     // back to the generic burst path for plugins that do not implement it.
     virtual QImage processBracket(const QVector<QImage>& frames,
-                                  const QVector<float>& exposureFactors) const
+        const QVector<float>& exposureFactors) const
     {
         Q_UNUSED(exposureFactors);
         return process(frames);

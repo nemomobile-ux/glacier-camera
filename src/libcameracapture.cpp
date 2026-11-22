@@ -24,7 +24,6 @@
 
 #include <QColor>
 #include <QCoreApplication>
-#include <array>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -38,6 +37,7 @@
 #include <QVideoFrame>
 #include <QVideoFrameFormat>
 #include <QtGlobal>
+#include <array>
 
 #include <libcamera/formats.h>
 
@@ -97,8 +97,8 @@ static float frameHighlightRatio(const QImage& image)
 
 struct FrameStats {
     float mean = 0.0f;
-    float clipped = 0.0f;   // fraction near white
-    float crushed = 0.0f;   // fraction near black
+    float clipped = 0.0f; // fraction near white
+    float crushed = 0.0f; // fraction near black
 };
 
 static FrameStats frameStats(const QImage& image)
@@ -116,11 +116,14 @@ static FrameStats frameStats(const QImage& image)
         for (int x = 0; x < image.width(); x += step) {
             const int idx = x * bpp;
             const uint32_t l = (uint32_t(row[idx]) * 77u
-                              + uint32_t(row[idx + 1]) * 150u
-                              + uint32_t(row[idx + 2]) * 29u) >> 8;
+                                   + uint32_t(row[idx + 1]) * 150u
+                                   + uint32_t(row[idx + 2]) * 29u)
+                >> 8;
             sum += l;
-            if (l >= 250) ++clipped;
-            if (l <= 5) ++crushed;
+            if (l >= 250)
+                ++clipped;
+            if (l <= 5)
+                ++crushed;
             ++count;
         }
     }
@@ -154,9 +157,9 @@ struct ExposureBracket {
 };
 
 static ExposureBracket chooseExposureBracket(libcamera::Camera* camera,
-                                             int32_t lastExposure,
-                                             float avgLuma,
-                                             float highlightRatio)
+    int32_t lastExposure,
+    float avgLuma,
+    float highlightRatio)
 {
     int32_t minExposure = 200;
     int32_t maxExposure = 125000;
@@ -191,13 +194,13 @@ static ExposureBracket chooseExposureBracket(libcamera::Camera* camera,
     // lamp is not clipped (0.4x still left clipped highlights), while the long
     // frame still recovers shadows. Clamp the base so both ends stay within
     // the sensor's control range.
-    const int64_t minNormal = static_cast<int64_t>(minExposure) * 5;     // min / 0.2
+    const int64_t minNormal = static_cast<int64_t>(minExposure) * 5; // min / 0.2
     const int64_t maxNormal = static_cast<int64_t>(maxExposure) * 2 / 5; // max / 2.5
     const int64_t normal = std::max(minNormal, std::min(desired, maxNormal));
 
     return {
         static_cast<int32_t>(normal),
-        QVector<float>{ 0.2f, 1.0f, 2.5f }
+        QVector<float> { 0.2f, 1.0f, 2.5f }
     };
 }
 
@@ -415,7 +418,6 @@ void LibcameraCapture::start()
         setError(QStringLiteral("Failed to select camera"));
         return;
     }
-
 
     if (m_camera->acquire()) {
         setError(QStringLiteral("Failed to acquire camera"));
@@ -733,7 +735,8 @@ void LibcameraCapture::requestComplete(Request* request)
         if (uvMemory != MAP_FAILED) {
             nv12UvData = QByteArray(static_cast<const char*>(uvMemory), static_cast<int>(uvPlane.length));
             nv12UvStride = m_streamSize.height() > 1
-                ? static_cast<int>(uvPlane.length / (m_streamSize.height() / 2)) : 0;
+                ? static_cast<int>(uvPlane.length / (m_streamSize.height() / 2))
+                : 0;
             munmap(uvMemory, uvPlane.length);
         }
     }
@@ -758,7 +761,8 @@ void LibcameraCapture::requestComplete(Request* request)
                     for (int i = 0; i < fmt.size(); ++i) {
                         if (fmt[i].isDigit()) {
                             int j = i;
-                            while (j < fmt.size() && fmt[j].isDigit()) ++j;
+                            while (j < fmt.size() && fmt[j].isDigit())
+                                ++j;
                             bits = fmt.mid(i, j - i).toInt();
                             break;
                         }
@@ -819,7 +823,7 @@ void LibcameraCapture::requestComplete(Request* request)
         if (hasExposure && m_baseExposureTime > 0) {
             const int64_t requested = static_cast<int64_t>(m_baseExposureTime * m_probeLevel);
             const int64_t bounded = std::max<int64_t>(m_ctrlMinExposure,
-                                  std::min(requested, static_cast<int64_t>(m_ctrlMaxExposure)));
+                std::min(requested, static_cast<int64_t>(m_ctrlMaxExposure)));
             const int32_t exposure = static_cast<int32_t>(bounded);
             request->controls().set(libcamera::controls::ExposureTime, exposure);
         } else if (hasGain && m_baseAnalogueGain > 0.0f) {
@@ -968,11 +972,11 @@ void LibcameraCapture::requestComplete(Request* request)
         // sample is the one the state machine decided SAMPLE_DELAY frames ago.
         constexpr int SAMPLE_DELAY = 4;
         constexpr int MAX_PROBES = 5;
-        constexpr float CLIP_LIMIT = 0.003f;   // 0.3% near-white pixels
-        constexpr float CRUSH_LIMIT = 0.003f;  // 0.3% near-black pixels
+        constexpr float CLIP_LIMIT = 0.003f; // 0.3% near-white pixels
+        constexpr float CRUSH_LIMIT = 0.003f; // 0.3% near-black pixels
         // Do not chase a single clipping lamp down to a nearly black frame.
-        constexpr double DARK_FLOOR = 0.125;   // dark frame >= base / 8
-        constexpr double BRIGHT_CEIL = 4.0;    // bright frame <= base * 4
+        constexpr double DARK_FLOOR = 0.125; // dark frame >= base / 8
+        constexpr double BRIGHT_CEIL = 4.0; // bright frame <= base * 4
 
         if (m_sampleCountdown > 0) {
             m_sampleCountdown--;
@@ -1050,7 +1054,8 @@ void LibcameraCapture::requestComplete(Request* request)
         }
     }
 
-    QMetaObject::invokeMethod(this, [self, image]() {
+    QMetaObject::invokeMethod(
+        this, [self, image]() {
         if (!self.isNull())
             self->presentFrame(image); }, Qt::QueuedConnection);
 }
@@ -1270,7 +1275,8 @@ void LibcameraCapture::finishSoftwareHdrCapture()
     }
 
     if (merged.isNull()) {
-        QMetaObject::invokeMethod(this, [this, path]() { setError(QStringLiteral("Software HDR capture failed: %1").arg(path)); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this, [this, path]() { setError(QStringLiteral("Software HDR capture failed: %1").arg(path)); }, Qt::QueuedConnection);
         return;
     }
 
@@ -1334,9 +1340,11 @@ void LibcameraCapture::finishSoftwareHdrCapture()
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
         ExifWriter::write(path, merged, exif);
 
-        QMetaObject::invokeMethod(this, [this, path]() { Q_EMIT imageSaved(path); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this, [this, path]() { Q_EMIT imageSaved(path); }, Qt::QueuedConnection);
     } else {
-        QMetaObject::invokeMethod(this, [this, path]() { setError(QStringLiteral("Failed to save HDR image: %1").arg(path)); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(
+            this, [this, path]() { setError(QStringLiteral("Failed to save HDR image: %1").arg(path)); }, Qt::QueuedConnection);
     }
 }
 
@@ -1407,7 +1415,7 @@ void LibcameraCapture::finishHdrPlusCapture()
             // describes the current bracket only.
             QDir debugFiles(debugPath);
             const QStringList stale = debugFiles.entryList(
-                QStringList{ QStringLiteral("frame_*.png"), QStringLiteral("settling_*.png"), QStringLiteral("merged.png") },
+                QStringList { QStringLiteral("frame_*.png"), QStringLiteral("settling_*.png"), QStringLiteral("merged.png") },
                 QDir::Files);
             for (const QString& name : stale)
                 debugFiles.remove(name);
@@ -1430,7 +1438,8 @@ void LibcameraCapture::finishHdrPlusCapture()
         }
 
         if (!self.isNull()) {
-            QMetaObject::invokeMethod(self.data(), [self, saved, path, error]() {
+            QMetaObject::invokeMethod(
+                self.data(), [self, saved, path, error]() {
                 if (self.isNull())
                     return;
                 if (self->m_processing.exchange(false))

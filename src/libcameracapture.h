@@ -154,7 +154,10 @@ private:
     // Adaptive bracket search. Each probe is a level relative to the base
     // exposure; the controller halves/doubles it until the sampled frame
     // meets the highlight/shadow criteria.
-    enum class BracketPhase { Dark, Normal, Bright, Finished };
+    enum class BracketPhase { Dark,
+        Normal,
+        Bright,
+        Finished };
     BracketPhase m_bracketPhase = BracketPhase::Finished;
     double m_probeLevel = 1.0;
     int m_probeStep = 0;

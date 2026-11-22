@@ -34,7 +34,7 @@ public:
     int modeId() const override;
     QImage process(const QVector<QImage>& frames) const override;
     QImage processBracket(const QVector<QImage>& frames,
-                          const QVector<float>& exposureFactors) const override;
+        const QVector<float>& exposureFactors) const override;
     QImage processRaw(const QVector<HdrRawFrame>& frames) const override;
 };
 

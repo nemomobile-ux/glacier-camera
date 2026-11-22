@@ -893,7 +893,6 @@ static RawCalibration loadRawCalibration()
             cached.hasCCM = true;
             for (int i = 0; i < 9; ++i) cached.ccm[i] = float(ccm[i].toDouble(cached.ccm[i]));
         }
-        qDebug() << "RawPipeline: loaded calibration from" << p;
         break;
     }
     return cached;
@@ -1716,7 +1715,6 @@ QImage RawPipeline::processBurst(const QVector<HdrRawFrame>& frames, int scale) 
 {
     if (frames.isEmpty())
         return QImage();
-    qDebug() << "RawPipeline: processing burst" << frames.size() << frames.first().pixelFormat << frames.first().size;
 
     struct ProxyFrame {
         QImage rgb;

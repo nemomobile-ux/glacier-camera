@@ -157,7 +157,6 @@ private:
     enum class BracketPhase { Dark, Normal, Bright, Finished };
     BracketPhase m_bracketPhase = BracketPhase::Finished;
     double m_probeLevel = 1.0;
-    double m_lastAppliedLevel = 0.0;
     int m_probeStep = 0;
     int m_sampleCountdown = 0;
     QVector<double> m_frameLevels;
@@ -165,12 +164,8 @@ private:
     int32_t m_ctrlMaxExposure = 125000;
     int32_t m_baseExposureTime = 0;
     int32_t m_lastExposureTime = 0;
-    bool m_hdrExposureEstimated = false;
     float m_baseAnalogueGain = 1.0f;
     float m_lastAnalogueGain = 1.0f;
-    float m_hdrUnderexposeFactor = 0.8f;
-    float m_hdrSceneHighlightRatio = 0.0f;
-    float m_hdrPreCaptureLuma = 0.0f;
 
     std::vector<std::shared_ptr<class QPluginLoader>> m_pluginLoaders;
     std::shared_ptr<class QPluginLoader> m_hdrPlusLoader;

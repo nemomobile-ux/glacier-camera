@@ -420,7 +420,6 @@ static QImage mergeWithTileOffsets(const QVector<QImage>& frames, const QVector<
 {
     if (frames.isEmpty())
         return QImage();
-    qDebug() << "HdrPlusProcessor: mergeWithTileOffsets start";
 
     const QSize size = frames.first().size();
     QImage output(size, QImage::Format_RGBA8888);
@@ -591,7 +590,6 @@ static QImage mergeWithTileOffsets(const QVector<QImage>& frames, const QVector<
         }
     }
 
-    qDebug() << "HdrPlusProcessor: mergeWithTileOffsets done";
     return output;
 }
 
@@ -892,8 +890,6 @@ static QImage fuseExposureBracket(const QVector<QImage>& frames, const QVector<f
         const float mean = std::max(1e-3f, imageMeanLuma(normalized[i]));
         const QImage matched = scaleBrightness(normalized[i], refMean / mean);
         offsets[i] = estimateGlobalTranslation(normalized[referenceIndex], matched, maxShift);
-        qDebug() << "HdrPlusProcessor: bracket frame" << i << "factor" << factors[i]
-                 << "offset" << offsets[i].dx << offsets[i].dy;
     }
 
     const auto& lut = srgbToLinearLut();
@@ -961,7 +957,6 @@ static QImage fuseExposureBracket(const QVector<QImage>& frames, const QVector<f
 
     const float logAverage = logCount > 0 ? static_cast<float>(std::exp(sumLog / logCount)) : 0.18f;
     const float key = qBound(0.2f, 0.18f / std::max(logAverage, 1e-4f), 8.0f);
-    qDebug() << "HdrPlusProcessor: bracket radiance logAverage" << logAverage << "key" << key;
 
     QImage result(size, QImage::Format_RGBA8888);
     for (int y = 0; y < h; ++y) {
@@ -2023,7 +2018,6 @@ QImage HdrPlusProcessor::process(const QVector<QImage>& frames) const
         }
     }
     const QImage& reference = normalized[referenceIndex];
-    qDebug() << "HdrPlusProcessor: reference frame" << referenceIndex << "sharpness" << static_cast<qulonglong>(bestSharpness);
 
     // Allow moderate handshake; scale with image size.
     const int maxShift = qBound(16, std::min(size.width(), size.height()) / 40, 64);
@@ -2035,48 +2029,22 @@ QImage HdrPlusProcessor::process(const QVector<QImage>& frames) const
             continue;
         const Offset global = estimateGlobalTranslation(reference, normalized[i], maxShift);
         grids[i] = estimateTileOffsets(reference, normalized[i], global, maxShift);
-        qDebug() << "HdrPlusProcessor: frame" << i << "global offset" << global.dx << global.dy
-                 << "tiles" << grids[i].cols << "x" << grids[i].rows;
     }
 
     const float noiseSigma = estimateNoiseLevel(normalized, grids, referenceIndex);
-    auto meanLuma = [](const QImage& img) -> float {
-        if (img.isNull()) return 0.0f;
-        double s = 0; int n = 0;
-        for (int y = 0; y < img.height(); y += 4)
-            for (int x = 0; x < img.width(); x += 4) {
-                const uchar* p = img.constScanLine(y) + x * 4;
-                s += 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
-                ++n;
-            }
-        return n > 0 ? float(s / (n * 255.0)) : 0.0f;
-    };
-    qDebug() << "HdrPlusProcessor: merging" << normalized.size() << "frames, size" << size << "noiseSigma" << noiseSigma;
-    for (int i = 0; i < normalized.size(); ++i)
-        qDebug() << "  frame" << i << "mean" << meanLuma(normalized[i]);
     QImage merged = mergeWithTileOffsets(normalized, grids, referenceIndex, noiseSigma);
-    qDebug() << "HdrPlusProcessor: merge done, null" << merged.isNull() << "mean" << meanLuma(merged);
     if (!merged.isNull()) {
-        qDebug() << "HdrPlusProcessor: exposure fusion tone map";
         try {
             applyExposureFusionToneMap(merged);
-            qDebug() << "after exposure fusion mean" << meanLuma(merged);
-        } catch (const std::exception& e) {
-            qDebug() << "exception in exposure fusion:" << e.what();
         } catch (...) {
-            qDebug() << "unknown exception in exposure fusion";
+            // Keep the merged image if the tone curve fails.
         }
         applyChromaDenoise(merged);
-        qDebug() << "after chroma denoise mean" << meanLuma(merged);
         applyDehaze(merged);
-        qDebug() << "after dehaze mean" << meanLuma(merged);
         applyCACorrection(merged);
         applyPyramidSharpen(merged, 0.20f);
-        qDebug() << "after sharpen mean" << meanLuma(merged);
         applyGlobalToneAdjustment(merged);
-        qDebug() << "after global tone mean" << meanLuma(merged);
         applyBlueNoiseDither(merged);
-        qDebug() << "HdrPlusProcessor: postprocess done mean" << meanLuma(merged);
     }
     return merged;
 }
@@ -2084,14 +2052,11 @@ QImage HdrPlusProcessor::process(const QVector<QImage>& frames) const
 QImage HdrPlusProcessor::processBracket(const QVector<QImage>& frames,
                                         const QVector<float>& exposureFactors) const
 {
-    qDebug() << "HdrPlusProcessor: fusing exposure bracket" << frames.size()
-             << "frames, factors" << exposureFactors;
     QImage merged = fuseExposureBracket(frames, exposureFactors);
     if (merged.isNull()) {
         qWarning() << "HdrPlusProcessor: bracket fusion failed";
         return QImage();
     }
-    qDebug() << "HdrPlusProcessor: bracket fused mean" << imageMeanLuma(merged);
 
     try {
         applyChromaDenoise(merged);
@@ -2106,7 +2071,6 @@ QImage HdrPlusProcessor::processBracket(const QVector<QImage>& frames,
     } catch (...) {
         qWarning() << "HdrPlusProcessor: unknown bracket postprocess failure";
     }
-    qDebug() << "HdrPlusProcessor: bracket postprocess done mean" << imageMeanLuma(merged);
     return merged;
 }
 
@@ -2115,38 +2079,20 @@ QImage HdrPlusProcessor::processRaw(const QVector<HdrRawFrame>& frames) const
     if (frames.isEmpty())
         return QImage();
 
-    qDebug() << "HdrPlusProcessor: processing RAW burst, frames" << frames.size() << "format" << frames.first().pixelFormat
-             << "size" << frames.first().size << "bits" << frames.first().bitsPerPixel;
-
     RawPipeline rawPipeline;
     // The 2x RAW super-resolution path currently breaks the Bayer phase:
     // samples are splatted only to even HR coordinates but the demosaicer
     // still sees the original CFA. Keep the standard LR merge until that
     // path is redesigned with an explicit tiled CFA.
     QImage merged = rawPipeline.processBurst(frames, 1);
-    auto meanLuma = [](const QImage& img) -> float {
-        if (img.isNull()) return 0.0f;
-        double s = 0; int n = 0;
-        for (int y = 0; y < img.height(); y += 4)
-            for (int x = 0; x < img.width(); x += 4) {
-                const uchar* p = img.constScanLine(y) + x * 4;
-                s += 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
-                ++n;
-            }
-        return n > 0 ? float(s / (n * 255.0)) : 0.0f;
-    };
-    qDebug() << "processRaw: merged mean" << meanLuma(merged);
     if (!merged.isNull()) {
         try {
             applyExposureFusionToneMap(merged);
-            qDebug() << "processRaw: after exposure fusion mean" << meanLuma(merged);
             applyChromaDenoise(merged);
             applyDehaze(merged);
-            qDebug() << "processRaw: after dehaze mean" << meanLuma(merged);
             applyPyramidSharpen(merged, 0.20f);
             applyGlobalToneAdjustment(merged);
             applyBlueNoiseDither(merged);
-            qDebug() << "processRaw: final mean" << meanLuma(merged);
         } catch (const std::exception& e) {
             qWarning() << "HdrPlusProcessor: RAW postprocess failed:" << e.what();
         } catch (...) {

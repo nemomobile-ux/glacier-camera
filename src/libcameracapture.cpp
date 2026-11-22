@@ -151,7 +151,6 @@ static void readExposureControlRange(libcamera::Camera* camera, int32_t& minExpo
 struct ExposureBracket {
     int32_t baseExposure = 0;
     QVector<float> factors;
-    bool estimated = false;
 };
 
 static ExposureBracket chooseExposureBracket(libcamera::Camera* camera,
@@ -198,8 +197,7 @@ static ExposureBracket chooseExposureBracket(libcamera::Camera* camera,
 
     return {
         static_cast<int32_t>(normal),
-        QVector<float>{ 0.2f, 1.0f, 2.5f },
-        lastExposure <= 0
+        QVector<float>{ 0.2f, 1.0f, 2.5f }
     };
 }
 
@@ -230,7 +228,6 @@ void LibcameraCapture::initManager()
         return;
     }
     m_managerStarted = true;
-    qDebug() << "LibcameraCapture: camera manager started, cameras:" << cameraCount();
     Q_EMIT cameraCountChanged();
 }
 
@@ -363,16 +360,13 @@ void LibcameraCapture::loadHdrPlugins()
                 continue;
             }
 
-            qDebug() << "LibcameraCapture: loaded HDR processor plugin" << processor->name() << "mode" << processor->modeId() << "from" << filePath;
             if (processor->modeId() == HdrPlusMode && m_hdrPlusProcessor == nullptr) {
                 m_hdrPlusProcessor = processor;
                 m_hdrRawProcessor = qobject_cast<HdrRawProcessor*>(plugin);
                 m_hdrPlusLoader = loader;
                 m_pluginLoaders.push_back(loader);
-                if (m_hdrRawProcessor)
-                    qDebug() << "LibcameraCapture: HDR processor supports RAW capture";
                 // The first matching plugin is the preferred one. Loading more
-                // copies (e.g. build tree + installed path) is only log noise.
+                // copies (e.g. build tree + installed path) is only noise.
                 break;
             }
             m_pluginLoaders.push_back(std::move(loader));
@@ -380,11 +374,6 @@ void LibcameraCapture::loadHdrPlugins()
         if (m_hdrPlusProcessor)
             break;
     }
-
-    if (m_hdrPlusProcessor)
-        qDebug() << "LibcameraCapture: HDR+ plugin available:" << m_hdrPlusProcessor->name();
-    else
-        qDebug() << "LibcameraCapture: HDR+ plugin not available";
 }
 
 void LibcameraCapture::setHdrMode(int mode)
@@ -427,7 +416,6 @@ void LibcameraCapture::start()
         return;
     }
 
-    qDebug() << "LibcameraCapture: starting camera index" << index << QString::fromStdString(m_camera->id());
 
     if (m_camera->acquire()) {
         setError(QStringLiteral("Failed to acquire camera"));
@@ -445,18 +433,11 @@ void LibcameraCapture::start()
     if (auto cfa = props.get(libcamera::properties::draft::ColorFilterArrangement))
         m_cfaPattern = static_cast<int>(*cfa);
 
-    // Diagnostic: show which exposure controls the camera actually exposes.
-    for (const auto& item : m_camera->controls()) {
-        qDebug() << "Camera control:" << item.first->name().c_str()
-                 << "range" << m_camera->controls().at(item.first).toString().c_str();
-    }
-
     const bool hdrSupported = m_camera->controls().find(&libcamera::controls::HdrMode) != m_camera->controls().end();
     if (m_hdrSupported != hdrSupported) {
         m_hdrSupported = hdrSupported;
         Q_EMIT hdrSupportedChanged();
     }
-    qDebug() << "LibcameraCapture: HDR supported:" << m_hdrSupported << "mode:" << m_hdrMode << "model:" << m_cameraModel;
 
     if (!configureCamera()) {
         if (m_camera) {
@@ -488,13 +469,11 @@ void LibcameraCapture::start()
 
     setError(QString());
     m_active.store(true);
-    qDebug() << "LibcameraCapture: camera started, stream size" << m_streamSize << "format" << m_pixelFormat.toString().c_str();
     Q_EMIT activeChanged();
 
     const QString autoCapture = QString::fromLocal8Bit(qgetenv("GLACIER_CAMERA_AUTO_CAPTURE"));
     if (!autoCapture.isEmpty()) {
         QTimer::singleShot(2000, this, [this, autoCapture]() {
-            qDebug() << "Auto capture to" << autoCapture;
             captureToFile(autoCapture);
         });
     }
@@ -622,14 +601,11 @@ bool LibcameraCapture::configureCamera()
     m_stream = m_config->at(0).stream();
     m_streamSize = QSize(m_config->at(0).size.width, m_config->at(0).size.height);
     m_pixelFormat = m_config->at(0).pixelFormat;
-    qDebug() << "LibcameraCapture: configured viewfinder stream" << m_streamSize << "format" << m_pixelFormat.toString().c_str()
-             << "buffers" << m_config->at(0).bufferCount;
 
     if (m_config->size() > 1) {
         m_rawStream = m_config->at(1).stream();
         m_rawStreamSize = QSize(m_config->at(1).size.width, m_config->at(1).size.height);
         m_rawPixelFormat = m_config->at(1).pixelFormat;
-        qDebug() << "LibcameraCapture: configured raw stream" << m_rawStreamSize << "format" << m_rawPixelFormat.toString().c_str();
     }
 
     m_allocator = std::make_unique<FrameBufferAllocator>(m_camera);
@@ -665,7 +641,6 @@ bool LibcameraCapture::configureCamera()
     }
 
     m_rawAvailable = m_rawStream != nullptr;
-    qDebug() << "LibcameraCapture: raw available" << m_rawAvailable;
     return true;
 }
 
@@ -838,8 +813,6 @@ void LibcameraCapture::requestComplete(Request* request)
         const bool hasExposure = camControls.find(&libcamera::controls::ExposureTime) != camControls.end();
         const bool hasGain = camControls.find(&libcamera::controls::AnalogueGain) != camControls.end();
         const bool hasAe = camControls.find(&libcamera::controls::AeEnable) != camControls.end();
-        const char* modeName = isSoftwareHdrMode() ? "Software HDR" : "HDR+";
-
         if (hasAe)
             request->controls().set(libcamera::controls::AeEnable, false);
 
@@ -849,18 +822,9 @@ void LibcameraCapture::requestComplete(Request* request)
                                   std::min(requested, static_cast<int64_t>(m_ctrlMaxExposure)));
             const int32_t exposure = static_cast<int32_t>(bounded);
             request->controls().set(libcamera::controls::ExposureTime, exposure);
-            m_lastAppliedLevel = static_cast<double>(exposure) / m_baseExposureTime;
         } else if (hasGain && m_baseAnalogueGain > 0.0f) {
             const float gain = m_baseAnalogueGain * static_cast<float>(m_probeLevel);
             request->controls().set(libcamera::controls::AnalogueGain, gain);
-            m_lastAppliedLevel = m_probeLevel;
-        } else {
-            m_lastAppliedLevel = m_probeLevel;
-            qDebug() << modeName << "control: camera exposes neither ExposureTime nor Gain; frames cannot be bridged";
-        }
-        if (m_sampleCountdown == 0) {
-            qDebug() << modeName << "probe: level" << m_probeLevel << "applied" << m_lastAppliedLevel
-                     << "phase" << static_cast<int>(m_bracketPhase) << "index" << m_hdrBracketIndex;
         }
     } else if (isSoftwareHdrMode() || m_hdrMode == HdrPlusMode) {
         // Restore AE when not in burst capture
@@ -882,7 +846,6 @@ void LibcameraCapture::requestComplete(Request* request)
 
     // Capture metadata for software HDR bracketing
     bool collectHdrFrame = false;
-    int hdrBracketStep = -1;
     if (m_hdrCapturePending.load() && m_bracketPhase != LibcameraCapture::BracketPhase::Finished) {
         const libcamera::ControlList& metadata = request->metadata();
         if (const auto ag = metadata.get(libcamera::controls::AnalogueGain))
@@ -902,7 +865,6 @@ void LibcameraCapture::requestComplete(Request* request)
                 m_baseAnalogueGain = 1.0f;
         }
         collectHdrFrame = true;
-        hdrBracketStep = m_hdrBracketIndex;
     }
 
     QPointer<LibcameraCapture> self(this);
@@ -1000,7 +962,6 @@ void LibcameraCapture::requestComplete(Request* request)
     }
 
     if (collectHdrFrame && m_bracketPhase != LibcameraCapture::BracketPhase::Finished) {
-        const char* modeName = isSoftwareHdrMode() ? "Software HDR" : "HDR+";
         // A control set at completion N reaches the frame at N+3 or N+4. Hold
         // each probe level for SAMPLE_DELAY completions, then judge that frame.
         // We only change the level at sample points, so the level used by the
@@ -1032,15 +993,11 @@ void LibcameraCapture::requestComplete(Request* request)
                 if (st.clipped > CLIP_LIMIT && level > minLevel + 1e-6 && m_probeStep < MAX_PROBES) {
                     m_probeLevel = std::max(minLevel, level * 0.5);
                     m_probeStep++;
-                    qDebug() << modeName << "dark probe rejected: clipped" << st.clipped
-                             << "next level" << m_probeLevel;
                 } else {
                     accept = true;
                     m_bracketPhase = BracketPhase::Normal;
                     m_probeLevel = 1.0;
                     m_probeStep = 0;
-                    qDebug() << modeName << "dark frame accepted at level" << level
-                             << "clipped" << st.clipped;
                 }
                 break;
             case BracketPhase::Normal:
@@ -1049,22 +1006,16 @@ void LibcameraCapture::requestComplete(Request* request)
                 m_bracketPhase = BracketPhase::Bright;
                 m_probeLevel = 2.0;
                 m_probeStep = 0;
-                qDebug() << modeName << "normal frame accepted at level" << level
-                         << "mean" << st.mean;
                 break;
             case BracketPhase::Bright:
                 // Brighten until shadows are no longer crushed.
                 if (st.crushed > CRUSH_LIMIT && level < maxLevel - 1e-6 && m_probeStep < MAX_PROBES) {
                     m_probeLevel = std::min(maxLevel, level * 2.0);
                     m_probeStep++;
-                    qDebug() << modeName << "bright probe rejected: crushed" << st.crushed
-                             << "next level" << m_probeLevel;
                 } else {
                     accept = true;
                     m_bracketPhase = BracketPhase::Finished;
                     finished = true;
-                    qDebug() << modeName << "bright frame accepted at level" << level
-                             << "crushed" << st.crushed;
                 }
                 break;
             case BracketPhase::Finished:
@@ -1076,9 +1027,6 @@ void LibcameraCapture::requestComplete(Request* request)
                 m_frameLevels.append(level);
                 if (m_hdrRawCapture.load() && hasRawFrame)
                     m_hdrRawFrames.append(rawFrame);
-                qDebug() << modeName << "bracket frame" << m_hdrBracketFrames.size()
-                         << "level" << level << "mean" << st.mean
-                         << "clipped" << st.clipped << "crushed" << st.crushed;
             } else {
                 m_hdrSkippedFrames.append(image);
             }
@@ -1095,7 +1043,6 @@ void LibcameraCapture::requestComplete(Request* request)
                 for (double l : m_frameLevels)
                     m_hdrExposureFactors.append(static_cast<float>(l / m_frameLevels[1]));
             }
-            qDebug() << modeName << "adaptive bracket factors" << m_hdrExposureFactors;
             if (m_hdrMode == HdrPlusMode)
                 finishHdrPlusCapture();
             else
@@ -1117,8 +1064,6 @@ void LibcameraCapture::presentFrame(const QImage& image)
 
     {
         QMutexLocker locker(&m_frameMutex);
-        if (m_lastImage.isNull())
-            qDebug() << "LibcameraCapture: first frame received" << image.size();
         m_lastImage = image;
     }
 
@@ -1222,21 +1167,16 @@ void LibcameraCapture::startSoftwareHdrCapture(const QString& filePath)
     readExposureControlRange(m_camera.get(), m_ctrlMinExposure, m_ctrlMaxExposure);
     m_bracketPhase = BracketPhase::Dark;
     m_probeLevel = 1.0;
-    m_lastAppliedLevel = 0.0;
     m_probeStep = 0;
     m_sampleCountdown = 4;
     m_hdrRawCapture.store(false);
     m_hdrRawFrames.clear();
 
     const ExposureBracket bracket = chooseExposureBracket(m_camera.get(), m_lastExposureTime, avgLuma, highlightRatio);
-    m_hdrExposureEstimated = bracket.estimated;
     m_baseExposureTime = bracket.baseExposure;
     m_hdrExposureFactors = bracket.factors;
     m_baseAnalogueGain = m_lastAnalogueGain > 0.0f ? m_lastAnalogueGain : 1.0f;
     m_hdrCapturePending.store(true);
-    qDebug() << "LibcameraCapture: starting software HDR capture to" << filePath
-             << "adaptive bracket, base" << m_baseExposureTime
-             << "initial factors" << m_hdrExposureFactors;
 }
 
 void LibcameraCapture::startHdrPlusCapture(const QString& filePath)
@@ -1294,42 +1234,24 @@ void LibcameraCapture::startHdrPlusCapture(const QString& filePath)
             }
         }
     }
-    m_hdrSceneHighlightRatio = highlightRatio;
-
-    const float ag = m_lastAnalogueGain > 0.0f ? m_lastAnalogueGain : 1.0f;
-
     // HDR+ is an adaptive three-frame bracket: the short exposure is darkened
     // until clipping disappears, the normal frame uses the AE estimate, and
     // the long exposure is brightened until shadows are no longer crushed.
     const ExposureBracket bracket = chooseExposureBracket(m_camera.get(), m_lastExposureTime, avgLuma, highlightRatio);
-    m_hdrExposureEstimated = bracket.estimated;
     m_baseExposureTime = bracket.baseExposure;
     m_hdrExposureFactors = bracket.factors;
     m_baseAnalogueGain = m_lastAnalogueGain > 0.0f ? m_lastAnalogueGain : 1.0f;
-    m_hdrPreCaptureLuma = avgLuma;
     m_frameLevels.clear();
     m_bracketPhase = BracketPhase::Dark;
     m_probeLevel = 1.0;
-    m_lastAppliedLevel = 0.0;
     m_probeStep = 0;
     m_sampleCountdown = 4;
     m_hdrRawCapture.store(m_rawAvailable && m_hdrRawProcessor != nullptr);
     m_hdrCapturePending.store(true);
-    qDebug() << "HDR+ start: lastExposure" << m_lastExposureTime << "baseExposure" << m_baseExposureTime
-             << "factors" << m_hdrExposureFactors << "lastGain" << m_lastAnalogueGain
-             << "preCaptureLuma" << m_hdrPreCaptureLuma << "highlightRatio" << highlightRatio;
-    qDebug() << "LibcameraCapture: starting HDR+ bracket capture to" << filePath
-             << "raw" << m_hdrRawCapture.load()
-             << "adaptive 3-frame bracket"
-             << "ag" << ag
-             << "avgLuma" << avgLuma
-             << "highlightRatio" << highlightRatio;
 }
 
 void LibcameraCapture::finishSoftwareHdrCapture()
 {
-    qDebug() << "LibcameraCapture: finishing software HDR capture, frames" << m_hdrBracketFrames.size()
-             << "skipped" << m_hdrSkippedFrames.size();
     QVector<QImage> frames = m_hdrBracketFrames;
     QVector<QImage> skippedFrames = m_hdrSkippedFrames;
     const QString path = m_hdrCapturePath;
@@ -1362,15 +1284,13 @@ void LibcameraCapture::finishSoftwareHdrCapture()
     QDir debugDir(dir);
     debugDir.mkpath(QStringLiteral("hdr_debug"));
     const QString debugPath = debugDir.absoluteFilePath(QStringLiteral("hdr_debug"));
-    qDebug() << "Software HDR debug dir:" << debugPath << "frames:" << frames.size();
     if (!debugDir.exists(QStringLiteral("hdr_debug")))
         debugDir.mkpath(QStringLiteral("hdr_debug"));
     for (int i = 0; i < skippedFrames.size(); ++i)
         skippedFrames[i].save(debugPath + QStringLiteral("/settling_%1.png").arg(i, 2, 10, QChar('0')));
     for (int i = 0; i < frames.size(); ++i) {
         const QString framePath = debugPath + QStringLiteral("/frame_%1.png").arg(i, 2, 10, QChar('0'));
-        const bool ok = frames[i].save(framePath);
-        qDebug() << "save frame" << i << framePath << ok;
+        frames[i].save(framePath);
     }
 
     if (!frames.isEmpty() && merged.size() == frames.first().size()) {
@@ -1449,24 +1369,18 @@ void LibcameraCapture::finishHdrPlusCapture()
 
     QPointer<LibcameraCapture> self(this);
     QThread* thread = QThread::create([self, frames, rawFrames, skippedFrames, path, exposureFactors, debugDirOverride, processor, rawProcessor, pluginLoader, cameraModel, rawCapture]() {
-        qDebug() << "LibcameraCapture: finishing HDR+ capture, frames" << frames.size()
-                 << "skipped" << skippedFrames.size() << "raw" << rawFrames.size()
-                 << "factors" << exposureFactors;
         QImage merged;
         // The bracket-aware RGB path is preferred: it knows the exposure of
         // every frame. RAW processing remains a fallback for plugins/cameras
         // without bracket support.
         if (processor && exposureFactors.size() == 3) {
-            qDebug() << "LibcameraCapture: processing HDR+ exposure bracket";
             merged = processor->processBracket(frames, exposureFactors);
         }
         if (merged.isNull() && rawCapture && rawProcessor && !rawFrames.isEmpty()) {
-            qDebug() << "LibcameraCapture: processing HDR+ RAW burst, frames" << rawFrames.size();
             merged = rawProcessor->processRaw(rawFrames);
         }
         if (merged.isNull() && processor)
             merged = processor->process(frames);
-        qDebug() << "LibcameraCapture: HDR+ merged null" << merged.isNull();
 
         if (merged.isNull() && !self.isNull()) {
             QMutexLocker locker(&self->m_frameMutex);
@@ -1489,7 +1403,6 @@ void LibcameraCapture::finishHdrPlusCapture()
             QDir debugBase = debugDirOverride.isEmpty() ? dir : QDir(QString::fromLocal8Bit(debugDirOverride));
             debugBase.mkpath(QStringLiteral("hdr_debug"));
             const QString debugPath = debugBase.absoluteFilePath(QStringLiteral("hdr_debug"));
-            qDebug() << "HDR+ debug dir:" << debugPath;
             // Remove stale files from earlier captures so the directory always
             // describes the current bracket only.
             QDir debugFiles(debugPath);

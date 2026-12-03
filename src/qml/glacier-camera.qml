@@ -45,15 +45,6 @@ ApplicationWindow {
         id: fileUtils
     }
 
-    Keys.onReleased: {
-        if (event.key === Qt.Key_Back) {
-            if (pageStack.depth > 1) {
-                pageStack.pop();
-                event.accepted = true;
-            } else { Qt.quit(); }
-        }
-    }
-
     initialPage: CameraPage{}
 
     onLastImageChanged: {

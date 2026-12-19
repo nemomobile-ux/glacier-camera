@@ -95,6 +95,7 @@ Page {
     VideoOutput {
         id: viewfinder
         anchors.fill: parent
+        orientation: (orientationSensor.rotationAngle + 90) % 360
     }
 
     PinchArea{

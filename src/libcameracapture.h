@@ -59,6 +59,8 @@ class LibcameraCapture : public QObject {
     Q_PROPERTY(int hdrMode READ hdrMode WRITE setHdrMode NOTIFY hdrModeChanged)
     Q_PROPERTY(bool hdrPlusAvailable READ hdrPlusAvailable NOTIFY hdrPlusAvailableChanged)
     Q_PROPERTY(bool processing READ processing NOTIFY processingChanged)
+    Q_PROPERTY(int orientation READ orientation NOTIFY orientationChanged)
+    Q_PROPERTY(int deviceOrientation READ deviceOrientation WRITE setDeviceOrientation NOTIFY deviceOrientationChanged)
 
 public:
     static constexpr int SoftwareHdrMode = 100;
@@ -85,6 +87,9 @@ public:
     void setHdrMode(int mode);
     bool hdrPlusAvailable() const { return m_hdrPlusProcessor != nullptr; }
     bool processing() const { return m_processing.load(); }
+    int orientation() const { return m_orientation; }
+    int deviceOrientation() const { return m_deviceOrientation; }
+    void setDeviceOrientation(int angle);
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
@@ -102,6 +107,8 @@ Q_SIGNALS:
     void hdrModeChanged();
     void hdrPlusAvailableChanged();
     void processingChanged();
+    void orientationChanged();
+    void deviceOrientationChanged();
 
 private:
     void initManager();
@@ -141,6 +148,8 @@ private:
 
     bool m_hdrSupported = false;
     int m_hdrMode = libcamera::controls::HdrModeOff;
+    int m_orientation = 90;
+    int m_deviceOrientation = 0;
 
     // Software HDR capture state
     std::atomic<bool> m_hdrCapturePending { false };

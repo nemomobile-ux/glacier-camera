@@ -23,8 +23,13 @@ import QtQuick.Controls
 import Nemo
 import Nemo.Controls
 
+import QtSensors
+
 Page {
     id: previewPage
+
+    property QtObject libcameraCapture: null
+    property bool processing: libcameraCapture ? libcameraCapture.processing : false
 
     headerTools: HeaderToolsLayout {
         id: tools
@@ -33,10 +38,49 @@ Page {
     }
 
     Image {
+        id: previewImage
         anchors.fill: parent
         source: lastImage !== "" ? "file://" + lastImage : ""
         fillMode: Image.PreserveAspectFit
         asynchronous: true
+        autoTransform: true
         smooth: true
+        visible: !processing
+    }
+
+    Item {
+        anchors.centerIn: parent
+        width: Theme.itemHeightHuge
+        height: Theme.itemHeightHuge
+        visible: processing
+
+        NemoIcon {
+            id: spinnerIcon
+            anchors.centerIn: parent
+            width: Theme.itemHeightExtraLarge
+            height: width
+            source: "image://theme/refresh"
+            color: Theme.textColor
+            opacity: 0.9
+
+            RotationAnimator on rotation {
+                from: 0
+                to: 360
+                duration: 1200
+                loops: Animation.Infinite
+                running: processing
+            }
+        }
+
+        Label {
+            anchors {
+                top: spinnerIcon.bottom
+                topMargin: Theme.itemSpacingSmall
+                horizontalCenter: parent.horizontalCenter
+            }
+            text: qsTr("Processing HDR+...")
+            color: Theme.textColor
+            font.pixelSize: Theme.fontSizeSmall
+        }
     }
 }

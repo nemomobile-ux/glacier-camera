@@ -72,7 +72,8 @@ Page {
             id: imageCapture
             onImageSaved: function(id, fileName) {
                 if (typeof fileUtils !== "undefined" && fileUtils) {
-                    fileUtils.writeBasicExif(fileName)
+                    var camOrientation = (useLibcamera && libcameraCapture) ? libcameraCapture.orientation : 90;
+                    fileUtils.writeBasicExif(fileName, (orientationSensor.rotationAngle + camOrientation) % 360)
                 }
                 lastImage = fileName
             }
@@ -95,7 +96,7 @@ Page {
     VideoOutput {
         id: viewfinder
         anchors.fill: parent
-        orientation: (orientationSensor.rotationAngle + 90) % 360
+        orientation: (orientationSensor.rotationAngle + ((useLibcamera && libcameraCapture) ? libcameraCapture.orientation : 90)) % 360
     }
 
     PinchArea{
@@ -153,23 +154,17 @@ Page {
         visible: false
     }
 
-    Rectangle {
-        id: processingOverlay
-        anchors.centerIn: parent
-        width: processingLabel.width + Theme.itemSpacingLarge * 2
-        height: processingLabel.height + Theme.itemSpacingLarge * 2
-        radius: Theme.itemSpacingSmall
-        color: Theme.backgroundColor
-        opacity: 0.85
-        visible: useLibcamera && libcameraCapture && libcameraCapture.processing
-        z: 10
-
-        Label {
-            id: processingLabel
-            anchors.centerIn: parent
-            text: qsTr("Processing HDR+...")
-            color: Theme.textColor
-            font.pixelSize: Theme.fontSizeMedium
+    Connections {
+        target: useLibcamera ? libcameraCapture : null
+        function onProcessingChanged() {
+            if (libcameraCapture.processing) {
+                var stack = pageStack ? pageStack : ((Window.window && Window.window.pageStack) ? Window.window.pageStack : null);
+                if (stack) {
+                    stack.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"), { libcameraCapture: libcameraCapture });
+                } else if (Window.window && Window.window.push) {
+                    Window.window.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"), { libcameraCapture: libcameraCapture });
+                }
+            }
         }
     }
 
@@ -193,10 +188,11 @@ Page {
             anchors.fill: parent
             onClicked: {
                 var stack = pageStack ? pageStack : ((Window.window && Window.window.pageStack) ? Window.window.pageStack : null);
+                var props = { libcameraCapture: libcameraCapture };
                 if (stack) {
-                    stack.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"));
+                    stack.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"), props);
                 } else if (Window.window && Window.window.push) {
-                    Window.window.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"));
+                    Window.window.push(Qt.resolvedUrl("qrc:///pages/PreviewPage.qml"), props);
                 } else {
                     console.warn("No page stack available for PreviewPage");
                 }
@@ -405,6 +401,7 @@ Page {
                 // in settings. The settings page does not hide this page, so
                 // an onVisibleChanged hook was not enough.
                 libcameraCapture.hdrMode = Qt.binding(function() { return hdrMode })
+                libcameraCapture.deviceOrientation = Qt.binding(function() { return orientationSensor.rotationAngle })
                 libcameraCapture.videoSink = viewfinder.videoSink
                 libcameraCapture.imageSaved.connect(function(fileName) { lastImage = fileName })
                 libcameraCapture.errorOccurred.connect(function(message) { console.warn("libcamera error:", message) })

@@ -38,7 +38,7 @@ bool FileUtils::fileExists(QString fileName)
     return QFile::exists(fileName);
 }
 
-void FileUtils::writeBasicExif(const QString& fileName)
+void FileUtils::writeBasicExif(const QString& fileName, int orientationDegrees)
 {
     QString path = fileName;
     if (path.startsWith("file://")) {
@@ -48,5 +48,20 @@ void FileUtils::writeBasicExif(const QString& fileName)
     PhotoExifData data;
     data.make = QStringLiteral("NemoMobile");
     data.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
+    const int normalized = ((orientationDegrees % 360) + 360) % 360;
+    switch (normalized) {
+    case 90:
+        data.orientation = 6;
+        break;
+    case 180:
+        data.orientation = 3;
+        break;
+    case 270:
+        data.orientation = 8;
+        break;
+    default:
+        data.orientation = 1;
+        break;
+    }
     ExifWriter::write(path, QImage(path), data);
 }

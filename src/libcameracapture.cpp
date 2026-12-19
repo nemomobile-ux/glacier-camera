@@ -40,6 +40,7 @@
 #include <array>
 
 #include <libcamera/formats.h>
+#include <libcamera/orientation.h>
 
 #include <algorithm>
 #include <cstring>
@@ -285,6 +286,15 @@ void LibcameraCapture::setCameraIndex(int index)
         start();
 }
 
+void LibcameraCapture::setDeviceOrientation(int angle)
+{
+    angle = ((angle % 360) + 360) % 360;
+    if (m_deviceOrientation == angle)
+        return;
+    m_deviceOrientation = angle;
+    Q_EMIT deviceOrientationChanged();
+}
+
 void LibcameraCapture::setActive(bool active)
 {
     if (active)
@@ -511,6 +521,30 @@ bool LibcameraCapture::configureCamera()
     if (!m_config || m_config->empty()) {
         setError(QStringLiteral("Failed to generate camera configuration"));
         return false;
+    }
+
+    int orientation = 90;
+    switch (m_config->orientation) {
+    case libcamera::Orientation::Rotate0:
+    case libcamera::Orientation::Rotate0Mirror:
+        orientation = 0;
+        break;
+    case libcamera::Orientation::Rotate90:
+    case libcamera::Orientation::Rotate90Mirror:
+        orientation = 90;
+        break;
+    case libcamera::Orientation::Rotate180:
+    case libcamera::Orientation::Rotate180Mirror:
+        orientation = 180;
+        break;
+    case libcamera::Orientation::Rotate270:
+    case libcamera::Orientation::Rotate270Mirror:
+        orientation = 270;
+        break;
+    }
+    if (m_orientation != orientation) {
+        m_orientation = orientation;
+        Q_EMIT orientationChanged();
     }
 
     StreamConfiguration& streamConfig = m_config->at(0);
@@ -1139,6 +1173,13 @@ void LibcameraCapture::captureToFile(const QString& filePath)
         exif.make = QStringLiteral("NemoMobile");
         exif.model = m_cameraModel;
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
+        const int totalOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
+        switch (totalOrientation) {
+        case 90: exif.orientation = 6; break;
+        case 180: exif.orientation = 3; break;
+        case 270: exif.orientation = 8; break;
+        default: exif.orientation = 1; break;
+        }
         ExifWriter::write(filePath, image, exif);
         Q_EMIT imageSaved(filePath);
     } else {
@@ -1338,6 +1379,13 @@ void LibcameraCapture::finishSoftwareHdrCapture()
         exif.make = QStringLiteral("NemoMobile");
         exif.model = m_cameraModel;
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
+        const int totalOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
+        switch (totalOrientation) {
+        case 90: exif.orientation = 6; break;
+        case 180: exif.orientation = 3; break;
+        case 270: exif.orientation = 8; break;
+        default: exif.orientation = 1; break;
+        }
         ExifWriter::write(path, merged, exif);
 
         QMetaObject::invokeMethod(
@@ -1375,8 +1423,9 @@ void LibcameraCapture::finishHdrPlusCapture()
     if (!m_processing.exchange(true))
         Q_EMIT processingChanged();
 
+    const int captureOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
     QPointer<LibcameraCapture> self(this);
-    QThread* thread = QThread::create([self, frames, rawFrames, skippedFrames, path, exposureFactors, debugDirOverride, processor, rawProcessor, pluginLoader, cameraModel, rawCapture]() {
+    QThread* thread = QThread::create([self, frames, rawFrames, skippedFrames, path, exposureFactors, debugDirOverride, processor, rawProcessor, pluginLoader, cameraModel, rawCapture, captureOrientation]() {
         QImage merged;
         // The bracket-aware RGB path is preferred: it knows the exposure of
         // every frame. RAW processing remains a fallback for plugins/cameras
@@ -1430,6 +1479,12 @@ void LibcameraCapture::finishHdrPlusCapture()
                 exif.make = QStringLiteral("NemoMobile");
                 exif.model = cameraModel;
                 exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
+                switch (captureOrientation) {
+                case 90: exif.orientation = 6; break;
+                case 180: exif.orientation = 3; break;
+                case 270: exif.orientation = 8; break;
+                default: exif.orientation = 1; break;
+                }
                 ExifWriter::write(path, merged, exif);
                 saved = true;
             } else {

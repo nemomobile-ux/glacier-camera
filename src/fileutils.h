@@ -27,7 +27,7 @@ class FileUtils : public QObject {
 public:
     explicit FileUtils(QObject* parent = nullptr);
     Q_INVOKABLE bool fileExists(QString fileName);
-    Q_INVOKABLE void writeBasicExif(const QString& fileName);
+    Q_INVOKABLE void writeBasicExif(const QString& fileName, int orientationDegrees = 0);
 };
 
 #endif // FILEUTILS_H

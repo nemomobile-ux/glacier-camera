@@ -1175,10 +1175,18 @@ void LibcameraCapture::captureToFile(const QString& filePath)
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
         const int totalOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
         switch (totalOrientation) {
-        case 90: exif.orientation = 6; break;
-        case 180: exif.orientation = 3; break;
-        case 270: exif.orientation = 8; break;
-        default: exif.orientation = 1; break;
+        case 90:
+            exif.orientation = 6;
+            break;
+        case 180:
+            exif.orientation = 3;
+            break;
+        case 270:
+            exif.orientation = 8;
+            break;
+        default:
+            exif.orientation = 1;
+            break;
         }
         ExifWriter::write(filePath, image, exif);
         Q_EMIT imageSaved(filePath);
@@ -1381,10 +1389,18 @@ void LibcameraCapture::finishSoftwareHdrCapture()
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
         const int totalOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
         switch (totalOrientation) {
-        case 90: exif.orientation = 6; break;
-        case 180: exif.orientation = 3; break;
-        case 270: exif.orientation = 8; break;
-        default: exif.orientation = 1; break;
+        case 90:
+            exif.orientation = 6;
+            break;
+        case 180:
+            exif.orientation = 3;
+            break;
+        case 270:
+            exif.orientation = 8;
+            break;
+        default:
+            exif.orientation = 1;
+            break;
         }
         ExifWriter::write(path, merged, exif);
 
@@ -1480,10 +1496,18 @@ void LibcameraCapture::finishHdrPlusCapture()
                 exif.model = cameraModel;
                 exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
                 switch (captureOrientation) {
-                case 90: exif.orientation = 6; break;
-                case 180: exif.orientation = 3; break;
-                case 270: exif.orientation = 8; break;
-                default: exif.orientation = 1; break;
+                case 90:
+                    exif.orientation = 6;
+                    break;
+                case 180:
+                    exif.orientation = 3;
+                    break;
+                case 270:
+                    exif.orientation = 8;
+                    break;
+                default:
+                    exif.orientation = 1;
+                    break;
                 }
                 ExifWriter::write(path, merged, exif);
                 saved = true;

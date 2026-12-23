@@ -72,8 +72,7 @@ Page {
             id: imageCapture
             onImageSaved: function(id, fileName) {
                 if (typeof fileUtils !== "undefined" && fileUtils) {
-                    var camOrientation = (useLibcamera && libcameraCapture) ? libcameraCapture.orientation : 90;
-                    fileUtils.writeBasicExif(fileName, (orientationSensor.rotationAngle + camOrientation) % 360)
+                    fileUtils.writeBasicExif(fileName, cameraOrientation.rotation)
                 }
                 lastImage = fileName
             }
@@ -93,10 +92,18 @@ Page {
         videoOutput: viewfinder
     }
 
+    CameraOrientation {
+        id: cameraOrientation
+        correctionAngle: (useLibcamera && libcameraCapture) ? libcameraCapture.correctionAngle : camera.cameraDevice.correctionAngle
+        frontFacing: (useLibcamera && libcameraCapture) ? libcameraCapture.frontFacing : camera.cameraDevice.position === CameraDevice.FrontFace
+        deviceOrientation: orientationSensor.rotationAngle
+    }
+
     VideoOutput {
         id: viewfinder
         anchors.fill: parent
-        orientation: (orientationSensor.rotationAngle + ((useLibcamera && libcameraCapture) ? libcameraCapture.orientation : 90)) % 360
+        orientation: cameraOrientation.rotation
+        mirrored: cameraOrientation.mirrored
     }
 
     PinchArea{

@@ -59,7 +59,8 @@ class LibcameraCapture : public QObject {
     Q_PROPERTY(int hdrMode READ hdrMode WRITE setHdrMode NOTIFY hdrModeChanged)
     Q_PROPERTY(bool hdrPlusAvailable READ hdrPlusAvailable NOTIFY hdrPlusAvailableChanged)
     Q_PROPERTY(bool processing READ processing NOTIFY processingChanged)
-    Q_PROPERTY(int orientation READ orientation NOTIFY orientationChanged)
+    Q_PROPERTY(int correctionAngle READ correctionAngle NOTIFY orientationChanged)
+    Q_PROPERTY(bool frontFacing READ frontFacing NOTIFY orientationChanged)
     Q_PROPERTY(int deviceOrientation READ deviceOrientation WRITE setDeviceOrientation NOTIFY deviceOrientationChanged)
 
 public:
@@ -87,7 +88,8 @@ public:
     void setHdrMode(int mode);
     bool hdrPlusAvailable() const { return m_hdrPlusProcessor != nullptr; }
     bool processing() const { return m_processing.load(); }
-    int orientation() const { return m_orientation; }
+    int correctionAngle() const { return m_correctionAngle; }
+    bool frontFacing() const { return m_frontFacing; }
     int deviceOrientation() const { return m_deviceOrientation; }
     void setDeviceOrientation(int angle);
 
@@ -114,6 +116,7 @@ private:
     void initManager();
     void shutdown();
     bool configureCamera();
+    void updateOrientation();
     void cleanupCamera();
     void requestComplete(libcamera::Request* request);
     void presentFrame(const QImage& image);
@@ -148,7 +151,8 @@ private:
 
     bool m_hdrSupported = false;
     int m_hdrMode = libcamera::controls::HdrModeOff;
-    int m_orientation = 90;
+    int m_correctionAngle = 90;
+    bool m_frontFacing = false;
     int m_deviceOrientation = 0;
 
     // Software HDR capture state

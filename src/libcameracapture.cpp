@@ -18,6 +18,7 @@
  */
 
 #include "libcameracapture.h"
+#include "cameraorientation.h"
 #include "exifwriter.h"
 #include "hdrprocessor.h"
 #include "softwarehdr.h"
@@ -523,30 +524,6 @@ bool LibcameraCapture::configureCamera()
         return false;
     }
 
-    int orientation = 90;
-    switch (m_config->orientation) {
-    case libcamera::Orientation::Rotate0:
-    case libcamera::Orientation::Rotate0Mirror:
-        orientation = 0;
-        break;
-    case libcamera::Orientation::Rotate90:
-    case libcamera::Orientation::Rotate90Mirror:
-        orientation = 90;
-        break;
-    case libcamera::Orientation::Rotate180:
-    case libcamera::Orientation::Rotate180Mirror:
-        orientation = 180;
-        break;
-    case libcamera::Orientation::Rotate270:
-    case libcamera::Orientation::Rotate270Mirror:
-        orientation = 270;
-        break;
-    }
-    if (m_orientation != orientation) {
-        m_orientation = orientation;
-        Q_EMIT orientationChanged();
-    }
-
     StreamConfiguration& streamConfig = m_config->at(0);
     const std::vector<PixelFormat> preferred = {
         formats::RGB888,
@@ -629,6 +606,8 @@ bool LibcameraCapture::configureCamera()
         }
     }
 
+    updateOrientation();
+
     if (m_camera->configure(m_config.get()) < 0) {
         setError(QStringLiteral("Failed to configure camera"));
         return false;
@@ -678,6 +657,48 @@ bool LibcameraCapture::configureCamera()
 
     m_rawAvailable = m_rawStream != nullptr;
     return true;
+}
+
+// Call after validate(): it changes the requested Rotate0 into the orientation the buffers really have, which is the
+// sensor mounting (properties::Rotation) when the pipeline cannot rotate the image.
+void LibcameraCapture::updateOrientation()
+{
+    // Orientation::RotateN: the buffer holds the image turned N degrees clockwise
+    int bufferRotation = 0;
+    switch (m_config->orientation) {
+    case libcamera::Orientation::Rotate0:
+    case libcamera::Orientation::Rotate0Mirror:
+        bufferRotation = 0;
+        break;
+    case libcamera::Orientation::Rotate90:
+    case libcamera::Orientation::Rotate90Mirror:
+        bufferRotation = 90;
+        break;
+    case libcamera::Orientation::Rotate180:
+    case libcamera::Orientation::Rotate180Mirror:
+        bufferRotation = 180;
+        break;
+    case libcamera::Orientation::Rotate270:
+    case libcamera::Orientation::Rotate270Mirror:
+        bufferRotation = 270;
+        break;
+    }
+    const int correctionAngle = CameraOrientation::correctionFromSensorRotation(bufferRotation);
+
+    const libcamera::ControlList& props = m_camera->properties();
+    const std::optional<int32_t> location = props.get(libcamera::properties::Location);
+    const bool frontFacing = location && *location == libcamera::properties::LocationFront;
+
+    const std::optional<int32_t> sensorRotation = props.get(libcamera::properties::Rotation);
+    qInfo() << "LibcameraCapture:" << QString::fromStdString(m_camera->id()) << "location" << location.value_or(-1)
+            << "rotation" << sensorRotation.value_or(-1) << "buffer rotation" << bufferRotation << "correction"
+            << correctionAngle;
+
+    if (m_correctionAngle != correctionAngle || m_frontFacing != frontFacing) {
+        m_correctionAngle = correctionAngle;
+        m_frontFacing = frontFacing;
+        Q_EMIT orientationChanged();
+    }
 }
 
 void LibcameraCapture::cleanupCamera()
@@ -1173,21 +1194,8 @@ void LibcameraCapture::captureToFile(const QString& filePath)
         exif.make = QStringLiteral("NemoMobile");
         exif.model = m_cameraModel;
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
-        const int totalOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
-        switch (totalOrientation) {
-        case 90:
-            exif.orientation = 6;
-            break;
-        case 180:
-            exif.orientation = 3;
-            break;
-        case 270:
-            exif.orientation = 8;
-            break;
-        default:
-            exif.orientation = 1;
-            break;
-        }
+        exif.orientation = CameraOrientation::exifOrientation(
+            CameraOrientation::rotation(m_correctionAngle, m_frontFacing, m_deviceOrientation));
         ExifWriter::write(filePath, image, exif);
         Q_EMIT imageSaved(filePath);
     } else {
@@ -1387,21 +1395,8 @@ void LibcameraCapture::finishSoftwareHdrCapture()
         exif.make = QStringLiteral("NemoMobile");
         exif.model = m_cameraModel;
         exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
-        const int totalOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
-        switch (totalOrientation) {
-        case 90:
-            exif.orientation = 6;
-            break;
-        case 180:
-            exif.orientation = 3;
-            break;
-        case 270:
-            exif.orientation = 8;
-            break;
-        default:
-            exif.orientation = 1;
-            break;
-        }
+        exif.orientation = CameraOrientation::exifOrientation(
+            CameraOrientation::rotation(m_correctionAngle, m_frontFacing, m_deviceOrientation));
         ExifWriter::write(path, merged, exif);
 
         QMetaObject::invokeMethod(
@@ -1439,7 +1434,7 @@ void LibcameraCapture::finishHdrPlusCapture()
     if (!m_processing.exchange(true))
         Q_EMIT processingChanged();
 
-    const int captureOrientation = ((m_deviceOrientation + m_orientation) % 360 + 360) % 360;
+    const int captureOrientation = CameraOrientation::rotation(m_correctionAngle, m_frontFacing, m_deviceOrientation);
     QPointer<LibcameraCapture> self(this);
     QThread* thread = QThread::create([self, frames, rawFrames, skippedFrames, path, exposureFactors, debugDirOverride, processor, rawProcessor, pluginLoader, cameraModel, rawCapture, captureOrientation]() {
         QImage merged;
@@ -1495,20 +1490,7 @@ void LibcameraCapture::finishHdrPlusCapture()
                 exif.make = QStringLiteral("NemoMobile");
                 exif.model = cameraModel;
                 exif.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
-                switch (captureOrientation) {
-                case 90:
-                    exif.orientation = 6;
-                    break;
-                case 180:
-                    exif.orientation = 3;
-                    break;
-                case 270:
-                    exif.orientation = 8;
-                    break;
-                default:
-                    exif.orientation = 1;
-                    break;
-                }
+                exif.orientation = CameraOrientation::exifOrientation(captureOrientation);
                 ExifWriter::write(path, merged, exif);
                 saved = true;
             } else {

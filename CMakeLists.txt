@@ -12,6 +12,8 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 include(FeatureSummary)
 include(GNUInstallDirs)
 
+option(BUILD_TESTS "Build tests" OFF)
+
 set(CMAKE_INSTALL_PREFIX /usr)
 
 set(QT_MIN_VERSION "6.0.0")
@@ -28,6 +30,12 @@ pkg_check_modules(EXIV2 exiv2 REQUIRED IMPORTED_TARGET)
 add_definitions(-DHAVE_LIBCAMERA)
 
 add_subdirectory(src)
+
+if(BUILD_TESTS)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 # Translations
 file(GLOB TS_FILES translations/*.ts)

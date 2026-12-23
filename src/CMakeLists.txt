@@ -1,11 +1,13 @@
 set(SRC
     main.cpp
+    cameraorientation.cpp
     fileutils.cpp
     libcameracapture.cpp
     softwarehdr.cpp
     exifwriter.cpp)
 
 set(HEADERS
+    cameraorientation.h
     fileutils.h
     libcameracapture.h
     softwarehdr.h

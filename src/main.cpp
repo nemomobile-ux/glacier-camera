@@ -31,6 +31,7 @@
 #include <QStandardPaths>
 #include <QtQml>
 
+#include "cameraorientation.h"
 #include "fileutils.h"
 #include "libcameracapture.h"
 #include <glacierapp.h>
@@ -44,6 +45,7 @@ Q_DECL_EXPORT int main(int argc, char* argv[])
     QQmlApplicationEngine* engine = GlacierApp::engine(app);
     engine->rootContext()->setContextProperty("imageDir", imageDir);
 
+    qmlRegisterType<CameraOrientation>("org.glacier.camera", 1, 0, "CameraOrientation");
     qmlRegisterType<FileUtils>("org.glacier.camera", 1, 0, "FileUtils");
     qmlRegisterType<LibcameraCapture>("org.glacier.camera", 1, 0, "LibcameraCapture");
     engine->rootContext()->setContextProperty("hasLibcamera", true);

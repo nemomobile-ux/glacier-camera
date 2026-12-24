@@ -18,6 +18,7 @@
  */
 
 #include "fileutils.h"
+#include "cameraorientation.h"
 #include "exifwriter.h"
 
 #include <QDateTime>
@@ -48,20 +49,6 @@ void FileUtils::writeBasicExif(const QString& fileName, int orientationDegrees)
     PhotoExifData data;
     data.make = QStringLiteral("NemoMobile");
     data.dateTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy:MM:dd HH:mm:ss"));
-    const int normalized = ((orientationDegrees % 360) + 360) % 360;
-    switch (normalized) {
-    case 90:
-        data.orientation = 6;
-        break;
-    case 180:
-        data.orientation = 3;
-        break;
-    case 270:
-        data.orientation = 8;
-        break;
-    default:
-        data.orientation = 1;
-        break;
-    }
+    data.orientation = CameraOrientation::exifOrientation(orientationDegrees);
     ExifWriter::write(path, QImage(path), data);
 }

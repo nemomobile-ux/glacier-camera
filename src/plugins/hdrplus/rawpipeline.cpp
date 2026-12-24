@@ -189,10 +189,10 @@ static uint64_t sadAtOffset(const std::vector<uint8_t>& ref, const std::vector<u
 static uint64_t sadTileAtOffset(const std::vector<uint8_t>& ref, const std::vector<uint8_t>& img,
     int w, int h, int tileX, int tileY, int tileW, int tileH, int dx, int dy)
 {
-    const int x0 = std::max(0, tileX - dx);
-    const int x1 = std::min(tileX + tileW, w - dx);
-    const int y0 = std::max(0, tileY - dy);
-    const int y1 = std::min(tileY + tileH, h - dy);
+    const int x0 = std::max({ tileX, 0, -dx });
+    const int x1 = std::min({ tileX + tileW, w, w - dx });
+    const int y0 = std::max({ tileY, 0, -dy });
+    const int y1 = std::min({ tileY + tileH, h, h - dy });
     if (x1 <= x0 || y1 <= y0)
         return std::numeric_limits<uint64_t>::max() / 4;
     uint64_t sad = 0;

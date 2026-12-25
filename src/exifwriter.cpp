@@ -75,7 +75,6 @@ bool ExifWriter::write(const QString& filePath, const QImage& image, const Photo
 
         if (data.isoSpeed > 0) {
             exif["Exif.Photo.ISOSpeedRatings"] = static_cast<uint16_t>(qBound(0, data.isoSpeed, 65535));
-            exif["Exif.Photo.PhotographicSensitivity"] = static_cast<uint16_t>(qBound(0, data.isoSpeed, 65535));
         }
 
         exif["Exif.Image.Software"] = std::string("glacier-camera");

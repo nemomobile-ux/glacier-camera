@@ -10,9 +10,32 @@ jobs:
     uses: nemomobile-ux/.github/.github/workflows/build-test.yml@v2
     with:
       package: glacier-camera
-      # Only the tests need QtTest
-      extra-packages: cmake(Qt6Test)
+      # Only the tests need these: QtTest, and for the UI steps the session bus, the QML modules the app imports, the
+      # font and the icons of the theme
+      extra-packages: >-
+        cmake(Qt6Test) dbus-1 qt6-declarative-imports qtquickcontrols-nemo google-opensans-fonts nemo-theme-glacier
+        qt6qmlimport(QtMultimedia) qt6qmlimport(QtSensors) qt6qmlimport(org.nemomobile.settings.1) libubsan1
       plain: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
         cmake --build build
         ctest --test-dir build --output-on-failure
+      asan: |
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+        cmake --build build
+        export UBSAN_OPTIONS=print_stacktrace=1
+        # The QML engine and fontconfig leave memory at exit: leaks only in the unit tests
+        ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build --output-on-failure -R '^ui_'
+        ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build --output-on-failure -E '^ui_'
+      valgrind: |
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
+        cmake --build build
+        # valgrind cannot check code generated at run time: use the interpreters of QML and QRegularExpression.
+        export QV4_FORCE_INTERPRETER=1 QT_ENABLE_REGEXP_JIT=0
+        # The UI steps start in dbus-run-session: follow it into the app, not into the bus.
+        options="--error-exitcode=99 --leak-check=no --trace-children=yes --trace-children-skip=*dbus-daemon*"
+        QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure -T memcheck \
+            --overwrite MemoryCheckCommand=/usr/bin/valgrind \
+            --overwrite "MemoryCheckCommandOptions=$options" \
+            --overwrite MemoryCheckSuppressionFile="$PWD/tests/valgrind.supp" \
+            || { cat build/Testing/Temporary/MemoryChecker.*.log; exit 1; }

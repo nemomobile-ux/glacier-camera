@@ -1,2 +1,6 @@
 add_subdirectory(camera_orientation)
+add_subdirectory(software_hdr)
+add_subdirectory(file_utils)
 add_subdirectory(hdrplus_plugin)
+add_subdirectory(libcamera_capture)
+add_subdirectory(steps)

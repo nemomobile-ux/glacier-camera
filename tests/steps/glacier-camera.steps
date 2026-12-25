@@ -1,0 +1,36 @@
+# glacier-camera without a camera: the viewfinder, the settings, the last photo and the shutter.
+js __window.width = 720
+js __window.height = 1440
+waitfor pageStack.depth === 1 && !pageStack.busy 20000
+wait 1000
+expect pageStack.currentItem.availableCameras === 0
+expect __steps.item("cameraChange") === null
+shot 01-viewfinder-no-camera
+
+# The shutter without a frame saves nothing
+click getShot
+wait 500
+expect pageStack.depth === 1 && lastImage === ""
+
+# Settings: ISO and HDR, with HDR+ from the plugin of the build tree
+tap 680 40
+waitfor pageStack.depth === 2 && !pageStack.busy
+wait 500
+expect pageStack.currentItem.libcameraCapture.hdrPlusAvailable
+shot 02-settings
+tap 40 40
+waitfor pageStack.depth === 1 && !pageStack.busy
+
+# The last photo opens the preview
+js lastImage = imageDir + "/camera_test.png"
+click lastPhoto
+waitfor pageStack.depth === 2 && !pageStack.busy
+wait 500
+shot 03-preview
+tap 40 40
+waitfor pageStack.depth === 1 && !pageStack.busy
+
+js __window.width = 1440
+js __window.height = 720
+wait 1000
+shot 04-viewfinder-landscape

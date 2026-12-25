@@ -1,1 +1,2 @@
 add_subdirectory(camera_orientation)
+add_subdirectory(hdrplus_plugin)

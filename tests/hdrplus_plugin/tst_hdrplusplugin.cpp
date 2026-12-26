@@ -78,8 +78,8 @@ void TestHdrPlusPlugin::identity()
 
 void TestHdrPlusPlugin::processNothing()
 {
-    QVERIFY(m_processor->process({}).isNull());
-    QVERIFY(m_rawProcessor->processRaw({}).isNull());
+    QVERIFY(m_processor->process(QVector<QImage>()).isNull());
+    QVERIFY(m_rawProcessor->processRaw(QVector<HdrRawFrame>()).isNull());
 }
 
 void TestHdrPlusPlugin::processBurst()

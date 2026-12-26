@@ -24,7 +24,7 @@ static QImage filled(const QSize& size, const QColor& color)
 
 void TestSoftwareHdr::noImages()
 {
-    QVERIFY(SoftwareHdr::mergeExposureFusion({ }).isNull());
+    QVERIFY(SoftwareHdr::mergeExposureFusion(QVector<QImage>()).isNull());
     QVERIFY(SoftwareHdr::mergeExposureFusion({ QImage(), QImage() }).isNull());
 }
 
